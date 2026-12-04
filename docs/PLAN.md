@@ -18,7 +18,7 @@ CLAUDE.md, hooks (format on edit, commit gate), CI, lint rules, pinned toolchain
 ### 2. Domain logic (pure, no I/O)
 - **2a. Types and skill graph** ✅: `SkillId`, `Level`, `Skill`, `SkillGraph` (loading, validation, lookups, custom skills from ID 100000 with unique IDs and names). D4.
 - **2b. Gap analysis** ✅: goal requirements vs current levels → missing skills; parents of a missing skill pulled in; skills added or removed by hand.
-- **2c. Path ordering** ⏳: missing skills ordered with parents before children; `proptest` for the ordering invariants.
+- **2c. Path ordering** ✅: missing skills ordered with parents before children, each family kept together; `proptest` for the ordering invariants.
 
 ### 3. Storage and the first pages ⏳
 SQLite (library to be proposed), migrations, skill profile (skills, levels, experience, goal), custom skills; axum + askama + htmx pages for profile, gap and path. HTTP tests against in-memory SQLite.
@@ -40,6 +40,7 @@ Preset goals (fallback when no LLM), demo seed data, extensions, README (stack, 
 - Free-text goals first; preset goal templates as the fallback.
 - No secrets in SQLite and no OS keychain; the key lives only in `llm.toml` (D2).
 - Levels are named: None, Beginner, Intermediate, Advanced.
+- Path: parents before children, each family together, siblings alphabetically (ignoring case). A step is a `Gap` until step 4 adds a status.
 - Gap analysis: prerequisites need the same level as the skill that pulls them in; prerequisites only for skills the user is missing; removed skills stay removed, even as prerequisites; one entry per skill (highest level, `Goal` over prerequisite).
 
 ## Open

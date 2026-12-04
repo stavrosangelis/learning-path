@@ -21,7 +21,7 @@ src/
     skill.rs          ✅ SkillId, Skill; IDs ≥ 100000 are custom skills
     graph.rs          ✅ SkillGraph: loading, validation, lookups, custom skills
     gap.rs            ✅ gap analysis: goal vs current levels → missing skills, with parents
-    path.rs           ⏳ orders missing skills, parents first
+    path.rs           ✅ orders missing skills into a path, parents first
     progress.rs       ⏳ step status, what's next, replan + diff
   store/              ⏳ SQLite: profiles, custom skills, paths
   web/                ⏳ HTTP routes and the app error type

@@ -3,6 +3,7 @@
 pub mod gap;
 pub mod graph;
 pub mod level;
+pub mod path;
 pub mod skill;
 
 pub use gap::{Gap, Reason, Requirement, analyse};
