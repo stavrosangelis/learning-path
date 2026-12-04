@@ -19,6 +19,8 @@ pub enum GraphError {
     DuplicateName(String),
     #[error("unknown parent skill {0}")]
     UnknownParent(SkillId),
+    #[error("unknown skill {0}")]
+    UnknownSkill(SkillId),
     #[error("skill {0} is nested deeper than {MAX_DEPTH} levels, or its parents form a cycle")]
     TooDeep(SkillId),
 }
@@ -71,6 +73,13 @@ impl SkillGraph {
         self.skills
             .values()
             .filter(move |skill| skill.parent == Some(id))
+    }
+
+    /// Parent, grandparent, … of `id`, nearest first. Terminates because a
+    /// constructed graph has no cycles.
+    pub fn ancestors(&self, id: SkillId) -> impl Iterator<Item = SkillId> {
+        let parent_of = |id: &SkillId| self.get(*id).and_then(|skill| skill.parent);
+        std::iter::successors(parent_of(&id), parent_of)
     }
 
     /// Adds a skill that is not in the taxonomy and returns its new ID.
@@ -255,6 +264,14 @@ mod tests {
             .collect();
         children.sort_unstable();
         assert_eq!(children, ["Node.js", "TypeScript"]);
+    }
+
+    #[test]
+    fn ancestors_are_nearest_first() {
+        let graph = small_graph();
+        let chain: Vec<_> = graph.ancestors(SkillId::new(113)).collect();
+        assert_eq!(chain, [SkillId::new(33), SkillId::new(7)]);
+        assert_eq!(graph.ancestors(SkillId::new(7)).count(), 0);
     }
 
     #[test]

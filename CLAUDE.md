@@ -81,4 +81,5 @@ A hook blocks `git commit` unless fmt, clippy and tests pass, and rustfmt runs a
 - If a request is ambiguous, ask one question before coding instead of guessing.
 - When reporting "done", say which checks ran (fmt, clippy, test) and what is still unverified.
 - The human works on this part-time: keep changes small, one concern per commit, and say what is left.
+- `docs/PLAN.md` is the order of work: update a step's status when it starts, goes into review or is committed, and record changes to scope or order.
 - Propose before adding a dependency or making an architectural choice; those become decision log entries.

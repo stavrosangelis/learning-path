@@ -1,0 +1,47 @@
+# Plan
+
+The order of work, and where it stands. Steps are a sequence, not a schedule.
+
+> Keep this file current: update a step's status when it starts, goes into review or is committed, and record any change to scope or order.
+
+**Deadline:** Wed 9 Dec 2026, 09:00 CET. Steps 3–5 cover the five core capabilities; if time runs short, cut extensions in step 7 first.
+
+**Every step:** code → human review → tests → commit (code and tests together). Choices that shape the design go into the decision log.
+
+Status: ✅ done · 🔍 in review · ⏳ to do
+
+## Steps
+
+### 1. Scaffold ✅
+CLAUDE.md, hooks (format on edit, commit gate), CI, lint rules, pinned toolchain, `llm.example.toml`, decision log D1–D3.
+
+### 2. Domain logic (pure, no I/O)
+- **2a. Types and skill graph** ✅: `SkillId`, `Level`, `Skill`, `SkillGraph` (loading, validation, lookups, custom skills from ID 100000 with unique IDs and names). D4.
+- **2b. Gap analysis** ✅: goal requirements vs current levels → missing skills; parents of a missing skill pulled in; skills added or removed by hand.
+- **2c. Path ordering** ⏳: missing skills ordered with parents before children; `proptest` for the ordering invariants.
+
+### 3. Storage and the first pages ⏳
+SQLite (library to be proposed), migrations, skill profile (skills, levels, experience, goal), custom skills; axum + askama + htmx pages for profile, gap and path. HTTP tests against in-memory SQLite.
+
+### 4. Progress check ⏳
+Step status, what comes next, replanning when the goal or profile changes, and a diff showing what changed. Invariant: done steps survive a replan.
+
+### 5. Agent feature ⏳
+LLM behind a trait; OpenAI-compatible client (Ollama, LM Studio); free-text goal → skills from the graph; timeout, output validated against the graph, deterministic fallback. The UI shows whether a result came from the AI or the fallback, and why. `wiremock` tests: timeout, 5xx, 429, malformed JSON, unknown skill IDs, empty answer.
+
+### 6. Provider picker ⏳
+Read providers from `llm.toml`; switch provider in the UI.
+
+### 7. Finish ⏳
+Preset goals (fallback when no LLM), demo seed data, extensions, README (stack, how to run), cleaned session logs, demo video (≤ 3 min, all five capabilities).
+
+## Settled
+
+- Free-text goals first; preset goal templates as the fallback.
+- No secrets in SQLite and no OS keychain; the key lives only in `llm.toml` (D2).
+- Levels are named: None, Beginner, Intermediate, Advanced.
+- Gap analysis: prerequisites need the same level as the skill that pulls them in; prerequisites only for skills the user is missing; removed skills stay removed, even as prerequisites; one entry per skill (highest level, `Goal` over prerequisite).
+
+## Open
+
+- Nothing yet.

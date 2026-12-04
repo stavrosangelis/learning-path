@@ -20,7 +20,7 @@ src/
     level.rs          ✅ Level enum (None < Beginner < Intermediate < Advanced)
     skill.rs          ✅ SkillId, Skill; IDs ≥ 100000 are custom skills
     graph.rs          ✅ SkillGraph: loading, validation, lookups, custom skills
-    gap.rs            ⏳ gap analysis: goal vs profile → missing skills
+    gap.rs            ✅ gap analysis: goal vs current levels → missing skills, with parents
     path.rs           ⏳ orders missing skills, parents first
     progress.rs       ⏳ step status, what's next, replan + diff
   store/              ⏳ SQLite: profiles, custom skills, paths
@@ -32,7 +32,7 @@ static/               ⏳ CSS and the htmx script
 tests/                ⏳ HTTP tests: whole app against in-memory SQLite
 data/skills.json      ✅ the skill graph (id, name, parent_id; max depth 2)
 llm.example.toml      ✅ LLM settings template; copy to llm.toml (gitignored)
-docs/                 ✅ the brief, stack tiers, this guide
+docs/                 ✅ the brief, stack tiers, the plan (PLAN.md), this guide
 .worklog/README.md    ✅ decision log (D1, D2, …)
 ```
 
@@ -46,6 +46,7 @@ docs/                 ✅ the brief, stack tiers, this guide
 | LLM prompts, calls and fallback | `src/llm/` |
 | LLM settings | `llm.example.toml` |
 | Why something was built this way | `.worklog/README.md` |
+| What's done and what's next | `docs/PLAN.md` |
 
 ## Project files
 
