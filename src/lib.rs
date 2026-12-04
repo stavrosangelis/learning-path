@@ -2,3 +2,4 @@
 //! with an LLM-backed agent that falls back to deterministic logic.
 
 pub mod domain;
+pub mod store;

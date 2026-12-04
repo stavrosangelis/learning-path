@@ -17,13 +17,13 @@ impl SkillId {
     }
 
     #[must_use]
-    pub const fn is_custom(self) -> bool {
-        self.0 >= Self::FIRST_CUSTOM.0
+    pub const fn get(self) -> u32 {
+        self.0
     }
 
     #[must_use]
-    pub const fn next(self) -> Self {
-        Self(self.0 + 1)
+    pub const fn is_custom(self) -> bool {
+        self.0 >= Self::FIRST_CUSTOM.0
     }
 }
 

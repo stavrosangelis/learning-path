@@ -25,29 +25,31 @@ pub enum GraphError {
     TooDeep(SkillId),
 }
 
-/// The skill taxonomy plus any custom skills. Names are unique, ignoring case
-/// and surrounding whitespace.
+/// All skills, taxonomy and custom, as loaded from storage. Names are unique,
+/// ignoring case and surrounding whitespace.
 #[derive(Debug, Default)]
 pub struct SkillGraph {
-    // Ordered so listings and custom ID allocation are deterministic.
+    // Ordered so listings are deterministic.
     skills: BTreeMap<SkillId, Skill>,
     by_name: HashMap<String, SkillId>,
 }
 
 impl SkillGraph {
-    /// Parses and validates the graph's JSON (an array of `id`, `name`, `parent_id`).
+    /// Parses and validates the taxonomy JSON (an array of `id`, `name`, `parent_id`).
+    /// Taxonomy IDs must stay below [`SkillId::FIRST_CUSTOM`].
     pub fn from_json(json: &str) -> Result<Self, GraphError> {
-        Self::new(serde_json::from_str(json)?)
+        let skills: Vec<Skill> = serde_json::from_str(json)?;
+        if let Some(skill) = skills.iter().find(|skill| skill.id.is_custom()) {
+            return Err(GraphError::ReservedId(skill.id));
+        }
+        Self::new(skills)
     }
 
-    /// Builds a graph from taxonomy skills, rejecting reserved IDs, duplicates,
-    /// unknown parents, cycles and nesting deeper than [`MAX_DEPTH`].
+    /// Builds a graph, rejecting duplicates, unknown parents, cycles and
+    /// nesting deeper than [`MAX_DEPTH`].
     pub fn new(skills: Vec<Skill>) -> Result<Self, GraphError> {
         let mut graph = Self::default();
         for skill in skills {
-            if skill.id.is_custom() {
-                return Err(GraphError::ReservedId(skill.id));
-            }
             graph.insert(skill)?;
         }
         // Parents may appear after their children in the input, so check once all are in.
@@ -55,6 +57,11 @@ impl SkillGraph {
             graph.depth(id)?;
         }
         Ok(graph)
+    }
+
+    /// Every skill, by ID.
+    pub fn skills(&self) -> impl Iterator<Item = &Skill> {
+        self.skills.values()
     }
 
     #[must_use]
@@ -82,29 +89,17 @@ impl SkillGraph {
         std::iter::successors(parent_of(&id), parent_of)
     }
 
-    /// Adds a skill that is not in the taxonomy and returns its new ID.
-    pub fn add_custom(
-        &mut self,
-        name: &str,
-        parent: Option<SkillId>,
-    ) -> Result<SkillId, GraphError> {
+    /// Checks a new custom skill before it is stored: the name must be free
+    /// (with full Unicode case folding, which SQLite lacks) and the parent must
+    /// exist with room for a child below it.
+    pub fn check_custom(&self, name: &str, parent: Option<SkillId>) -> Result<(), GraphError> {
+        self.check_name(name)?;
         if let Some(parent) = parent
             && self.depth(parent)? >= MAX_DEPTH
         {
             return Err(GraphError::TooDeep(parent));
         }
-        let id = self
-            .skills
-            .last_key_value()
-            .map(|(&last, _)| last)
-            .filter(|last| last.is_custom())
-            .map_or(SkillId::FIRST_CUSTOM, SkillId::next);
-        self.insert(Skill {
-            id,
-            name: name.trim().to_owned(),
-            parent,
-        })?;
-        Ok(id)
+        Ok(())
     }
 
     /// The only way a skill enters the graph, so IDs and names stay unique.
@@ -112,16 +107,22 @@ impl SkillGraph {
         if self.skills.contains_key(&skill.id) {
             return Err(GraphError::DuplicateId(skill.id));
         }
-        let key = name_key(&skill.name);
+        let key = self.check_name(&skill.name)?;
+        self.by_name.insert(key, skill.id);
+        self.skills.insert(skill.id, skill);
+        Ok(())
+    }
+
+    /// Returns the name's lookup key if the name is non-empty and not taken.
+    fn check_name(&self, name: &str) -> Result<String, GraphError> {
+        let key = name_key(name);
         if key.is_empty() {
             return Err(GraphError::EmptyName);
         }
         if self.by_name.contains_key(&key) {
-            return Err(GraphError::DuplicateName(skill.name));
+            return Err(GraphError::DuplicateName(name.trim().to_owned()));
         }
-        self.by_name.insert(key, skill.id);
-        self.skills.insert(skill.id, skill);
-        Ok(())
+        Ok(key)
     }
 
     /// Steps from `id` up to its root. Stops as soon as the chain passes
@@ -197,8 +198,9 @@ mod tests {
     }
 
     #[test]
-    fn rejects_ids_in_the_custom_range() {
-        let err = SkillGraph::new(vec![skill(100_000, "Rust", None)]).unwrap_err();
+    fn taxonomy_rejects_ids_in_the_custom_range() {
+        let err = SkillGraph::from_json(r#"[{"id": 100000, "name": "Rust", "parent_id": null}]"#)
+            .unwrap_err();
         assert!(matches!(err, GraphError::ReservedId(_)));
     }
 
@@ -276,60 +278,47 @@ mod tests {
     }
 
     #[test]
-    fn custom_skills_get_sequential_ids_from_the_custom_range() {
-        let mut graph = small_graph();
-        let first = graph.add_custom("Rust", None).unwrap();
-        let second = graph.add_custom("Axum", Some(first)).unwrap();
-        assert_eq!(first, SkillId::FIRST_CUSTOM);
-        assert_eq!(second, SkillId::FIRST_CUSTOM.next());
-        assert!(second.is_custom());
-        assert_eq!(graph.get(second).unwrap().parent, Some(first));
+    fn new_accepts_custom_ids_from_storage() {
+        let graph = SkillGraph::new(vec![
+            skill(7, "JavaScript", None),
+            skill(100_000, "Rust", None),
+        ]);
+        assert!(graph.is_ok());
     }
 
     #[test]
-    fn custom_skill_names_are_trimmed_and_unique() {
-        let mut graph = small_graph();
-        let id = graph.add_custom("  Rust ", None).unwrap();
-        assert_eq!(graph.get(id).unwrap().name, "Rust");
+    fn check_custom_accepts_a_free_name_under_a_shallow_parent() {
+        let graph = small_graph();
+        assert!(graph.check_custom("Deno", Some(SkillId::new(7))).is_ok());
+        assert!(graph.check_custom("Rust", None).is_ok());
+    }
+
+    #[test]
+    fn check_custom_rejects_taken_or_blank_names() {
+        let graph = small_graph();
         assert!(matches!(
-            graph.add_custom("rust", None),
+            graph.check_custom(" javascript ", None),
             Err(GraphError::DuplicateName(_))
         ));
         assert!(matches!(
-            graph.add_custom("javascript", None),
-            Err(GraphError::DuplicateName(_))
-        ));
-        assert!(matches!(
-            graph.add_custom("", None),
+            graph.check_custom("  ", None),
             Err(GraphError::EmptyName)
         ));
     }
 
     #[test]
-    fn custom_skill_rejects_unknown_parent() {
-        let mut graph = small_graph();
-        let err = graph
-            .add_custom("Rust", Some(SkillId::new(999)))
+    fn check_custom_rejects_unknown_parent() {
+        let err = small_graph()
+            .check_custom("Rust", Some(SkillId::new(999)))
             .unwrap_err();
         assert!(matches!(err, GraphError::UnknownParent(_)));
     }
 
     #[test]
-    fn custom_skill_rejects_parent_at_max_depth() {
-        let mut graph = small_graph();
-        let err = graph
-            .add_custom("App Router", Some(SkillId::new(113)))
+    fn check_custom_rejects_parent_at_max_depth() {
+        let err = small_graph()
+            .check_custom("App Router", Some(SkillId::new(113)))
             .unwrap_err();
         assert!(matches!(err, GraphError::TooDeep(_)));
-    }
-
-    #[test]
-    fn failed_custom_insert_leaves_the_graph_unchanged() {
-        let mut graph = small_graph();
-        assert!(graph.add_custom("javascript", None).is_err());
-        assert_eq!(
-            graph.add_custom("Rust", None).unwrap(),
-            SkillId::FIRST_CUSTOM
-        );
     }
 }

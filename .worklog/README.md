@@ -65,6 +65,42 @@ git log --oneline -- .worklog/README.md
 - **Why:** One ID type keeps gap analysis and paths simple: they don't care where a skill came from. The reserved range makes "is this custom?" a check on the ID itself, with no extra flag to keep in sync. Unique names stop "rust" and "Rust " from becoming two skills, which matters most when the LLM proposes skills.
 - **Agent's role:** The agent proposed the reserved range; I asked for a unique constraint on custom IDs. The agent read that as unique names, and I kept both.
 - **Commits:**
+- **Looking back:** Partly superseded by D7: the database, not the in-memory graph, now assigns custom IDs.
+
+### D5. sqlx for SQLite, with migrations and run-time checked queries
+
+- **When:** day 1
+- **Area:** storage
+- **Context:** Profiles, levels, goal skills and custom skills need to persist. The web server is async (axum on tokio).
+- **Options considered:** sqlx; rusqlite; diesel.
+- **Choice:** sqlx with SQLite, schema in `migrations/*.sql` applied on start, queries checked at run time and covered by tests against in-memory SQLite.
+- **Why:** sqlx is async, so it fits axum without wrapping blocking calls, and its migrations are plain SQL that anyone can read. rusqlite is blocking and needs a separate migration crate; diesel is a heavy ORM for an app this size. Compile-time checked queries would need extra tooling for judges and CI, so tests cover the queries instead. Stored rows go back through the domain's validating constructors, and the schema repeats the rules as CHECK constraints.
+- **Agent's role:** The agent compared the three libraries and recommended sqlx with run-time queries; I agreed.
+- **Commits:**
+- **Looking back:**
+
+### D6. Several profiles, no login (for now)
+
+- **When:** day 1
+- **Area:** scope
+- **Context:** The brief asks to store the skills of users (plural). Authentication is a big feature that earns no points by itself.
+- **Options considered:** one single profile; several profiles chosen from a list, no login; accounts with login.
+- **Choice:** Several profiles, picked from a list, with no login or authentication.
+- **Why:** It shows the "users" part of the brief in the demo at a fraction of the cost of accounts. Login is skipped to save time and will be revisited if time allows.
+- **Agent's role:** The agent proposed several profiles without login; I agreed and asked to keep login on the list to revisit.
+- **Commits:**
+- **Looking back:**
+
+### D7. All skills live in the database; `skills.json` seeds it
+
+- **When:** day 1
+- **Area:** data model, storage
+- **Context:** The taxonomy came from a file and custom skills from the database, so the in-memory graph was a second copy that could drift from the database if a save failed.
+- **Options considered:** keep the graph as a cache, write to the database first and update the cache only after a commit, under a lock; put every skill in one database table and build the graph from it when needed.
+- **Choice:** One `skills` table. At startup the app validates `data/skills.json` and inserts any skill not yet stored. The database assigns custom IDs (next from 100000) and enforces unique names; the graph is built from the table per request (about 100 rows).
+- **Why:** One source of truth means nothing to keep in sync: no cache, no lock, no ordering rule. The other tables can now reference skills with foreign keys, so the database itself rejects unknown skill IDs. Rust seeding keeps the JSON as the only copy of the taxonomy, validated on the way in.
+- **Agent's role:** The agent first had the graph assign IDs in memory, then proposed a cache updated after each commit. I questioned why two copies were needed and proposed seeding the database from the JSON, which needs less code; the agent agreed, pointed out the foreign-key benefit, and recommended seeding in Rust over a generated SQL migration.
+- **Commits:**
 - **Looking back:**
 
 ## Anything else

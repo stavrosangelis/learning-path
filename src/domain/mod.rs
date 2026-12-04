@@ -4,9 +4,28 @@ pub mod gap;
 pub mod graph;
 pub mod level;
 pub mod path;
+pub mod profile;
 pub mod skill;
 
 pub use gap::{Gap, Reason, Requirement, analyse};
 pub use graph::{GraphError, SkillGraph};
 pub use level::Level;
+pub use profile::{Goal, GoalKind, Profile, ProfileDetails, ProfileError, ProfileId};
 pub use skill::{Skill, SkillId};
+
+/// Text that doesn't name any variant of an enum, e.g. level "expert".
+#[derive(Debug, thiserror::Error, PartialEq, Eq)]
+#[error("unknown {what}: {value:?}")]
+pub struct UnknownVariant {
+    what: &'static str,
+    value: String,
+}
+
+impl UnknownVariant {
+    fn new(what: &'static str, value: &str) -> Self {
+        Self {
+            what,
+            value: value.to_owned(),
+        }
+    }
+}

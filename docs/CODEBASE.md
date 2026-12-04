@@ -19,18 +19,22 @@ src/
   domain/             ✅ pure logic, no database or network; start reading here
     level.rs          ✅ Level enum (None < Beginner < Intermediate < Advanced)
     skill.rs          ✅ SkillId, Skill; IDs ≥ 100000 are custom skills
-    graph.rs          ✅ SkillGraph: loading, validation, lookups, custom skills
+    graph.rs          ✅ SkillGraph: validation, lookups, checks for new custom skills
     gap.rs            ✅ gap analysis: goal vs current levels → missing skills, with parents
     path.rs           ✅ orders missing skills into a path, parents first
+    profile.rs        ✅ ProfileId, Goal (optional), ProfileDetails (validated), Profile
     progress.rs       ⏳ step status, what's next, replan + diff
-  store/              ⏳ SQLite: profiles, custom skills, paths
+  store/              ✅ SQLite via sqlx; migrations run on connect
+    mod.rs            ✅ Store (connect, in-memory for tests), StoreError
+    profiles.rs       ✅ create, read, list, update, delete profiles
+    skills.rs         ✅ seeding, custom skills, loading the graph; levels, goal and removed skills
   web/                ⏳ HTTP routes and the app error type
   llm/                ⏳ LLM trait, Ollama/LM Studio client, output validation, fallback
-migrations/           ⏳ database schema as numbered .sql files
+migrations/           ✅ database schema as numbered .sql files (never edit one that has run)
 templates/            ⏳ HTML pages (askama, Jinja-like syntax)
 static/               ⏳ CSS and the htmx script
 tests/                ⏳ HTTP tests: whole app against in-memory SQLite
-data/skills.json      ✅ the skill graph (id, name, parent_id; max depth 2)
+data/skills.json      ✅ the skill taxonomy (id, name, parent_id; max depth 2); seeds the skills table at startup
 llm.example.toml      ✅ LLM settings template; copy to llm.toml (gitignored)
 docs/                 ✅ the brief, stack tiers, the plan (PLAN.md), this guide
 .worklog/README.md    ✅ decision log (D1, D2, …)
