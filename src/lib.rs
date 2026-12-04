@@ -1,2 +1,4 @@
 //! Learning paths: skill profiles, gap analysis, paths and progress,
 //! with an LLM-backed agent that falls back to deterministic logic.
+
+pub mod domain;

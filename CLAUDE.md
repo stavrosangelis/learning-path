@@ -31,14 +31,14 @@ New code (feature, fix, refactor) is done only when it meets all of these:
 - **Focused.** No drive-by refactors or reformatting of unrelated code in the same change.
 - **Smallest visibility.** Private or `pub(crate)` by default; `pub` only for what the API needs.
 - **Migrations are append-only.** Never edit a SQLite migration that has already run; add a new one.
-- **Docs in sync.** When an endpoint or config key changes, update `README.md` / `llm.example.toml` in the same change.
+- **Docs in sync.** When an endpoint or config key changes, update `README.md` / `llm.example.toml` in the same change. When a module, folder or major file is added, moved or removed, update the map in `docs/CODEBASE.md`.
 
 ## Rust conventions
 
 - Library crate (`src/lib.rs`) holds all logic; `src/main.rs` only wires config, state and the server.
 - Errors: `thiserror` enums in the library, `anyhow` only in `main`. One app error type implements `IntoResponse`.
 - No `unwrap`/`expect` outside tests (enforced by clippy). Propagate with `?`.
-- Newtypes for IDs and levels (`SkillId`, `Level`); enums for states (`StepStatus`, `Goal`), matched exhaustively.
+- Newtypes for IDs (`SkillId`); enums for levels and states (`Level`, `StepStatus`, `Goal`), matched exhaustively.
 - Prefer iterators and borrowing over index loops and `.clone()`.
 - Pure domain logic has no I/O, so it can be unit- and property-tested.
 - The LLM sits behind a trait. Every LLM call has a timeout, validates its output against the skill graph, and has a deterministic fallback. The UI shows whether a result came from the AI or the fallback, and why.

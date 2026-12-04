@@ -55,5 +55,17 @@ git log --oneline -- .worklog/README.md
 - **Commits:**
 - **Looking back:**
 
+### D4. Custom skills get IDs from 100000 up, with unique names
+
+- **When:** day 1
+- **Area:** data model
+- **Context:** Users and the agent can add skills that aren't in the graph (e.g. Rust). Those skills need IDs that never clash with the graph's, and the agent must not create a duplicate of a skill that already exists under the same name.
+- **Options considered:** a separate ID type for custom skills; string slugs; one numeric ID space with a reserved range for custom skills.
+- **Choice:** One `SkillId` type. Graph IDs must be below 100000; custom skills get the next ID from 100000 up, and IDs are unique (checked on every insert in memory, a primary key in SQLite). Skill names are also unique, ignoring case and surrounding whitespace, across graph and custom skills.
+- **Why:** One ID type keeps gap analysis and paths simple: they don't care where a skill came from. The reserved range makes "is this custom?" a check on the ID itself, with no extra flag to keep in sync. Unique names stop "rust" and "Rust " from becoming two skills, which matters most when the LLM proposes skills.
+- **Agent's role:** The agent proposed the reserved range; I asked for a unique constraint on custom IDs. The agent read that as unique names, and I kept both.
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 

@@ -1,0 +1,86 @@
+# Codebase guide
+
+Where things live and how to read them. Start here if you are new to the project or to Rust.
+
+> Keep this file current: when a module, folder or major file is added, moved or removed, update the map below in the same change.
+
+## What the app does
+
+A web service that builds a learning path toward a goal: **skill profile → gap analysis → learning path → progress check**, with an LLM agent feature that falls back to deterministic logic when the model is slow, wrong or unavailable. The brief is in [CHALLENGE.md](CHALLENGE.md); design decisions are in [../.worklog/README.md](../.worklog/README.md).
+
+## Map
+
+✅ exists · ⏳ planned (with the step that adds it)
+
+```
+src/
+  lib.rs              ✅ library root: declares the modules; all logic lives under it
+  main.rs             ✅ startup only: config → database → server
+  domain/             ✅ pure logic, no database or network; start reading here
+    level.rs          ✅ Level enum (None < Beginner < Intermediate < Advanced)
+    skill.rs          ✅ SkillId, Skill; IDs ≥ 100000 are custom skills
+    graph.rs          ✅ SkillGraph: loading, validation, lookups, custom skills
+    gap.rs            ⏳ gap analysis: goal vs profile → missing skills
+    path.rs           ⏳ orders missing skills, parents first
+    progress.rs       ⏳ step status, what's next, replan + diff
+  store/              ⏳ SQLite: profiles, custom skills, paths
+  web/                ⏳ HTTP routes and the app error type
+  llm/                ⏳ LLM trait, Ollama/LM Studio client, output validation, fallback
+migrations/           ⏳ database schema as numbered .sql files
+templates/            ⏳ HTML pages (askama, Jinja-like syntax)
+static/               ⏳ CSS and the htmx script
+tests/                ⏳ HTTP tests: whole app against in-memory SQLite
+data/skills.json      ✅ the skill graph (id, name, parent_id; max depth 2)
+llm.example.toml      ✅ LLM settings template; copy to llm.toml (gitignored)
+docs/                 ✅ the brief, stack tiers, this guide
+.worklog/README.md    ✅ decision log (D1, D2, …)
+```
+
+| Looking for… | Go to |
+|---|---|
+| Business rules | `src/domain/` |
+| Database schema | `migrations/*.sql` (plain SQL) |
+| Database queries | `src/store/` |
+| URLs and request handling | `src/web/` |
+| Pages and markup | `templates/` |
+| LLM prompts, calls and fallback | `src/llm/` |
+| LLM settings | `llm.example.toml` |
+| Why something was built this way | `.worklog/README.md` |
+
+## Project files
+
+| File | What it is | JS/PHP equivalent |
+|---|---|---|
+| `Cargo.toml` | Settings, dependencies, lint rules | `package.json` / `composer.json` |
+| `Cargo.lock` | Exact dependency versions; never edit by hand | `package-lock.json` |
+| `rust-toolchain.toml` | Fixes the Rust version for every machine | `.nvmrc` |
+| `rustfmt.toml`, `clippy.toml` | Formatter and linter settings | `.prettierrc`, `.eslintrc` |
+| `target/` | Build output (gitignored) | `dist/` |
+| `.claude/` | Coding agent settings and hooks (format on edit, commit gate) | — |
+| `.github/workflows/ci.yml` | CI: fmt, clippy, tests | — |
+
+## Reading Rust here
+
+**Modules are files.** `pub mod domain;` in `lib.rs` loads `src/domain/mod.rs`, which says `pub mod graph;` and so loads `src/domain/graph.rs`. To find something, follow the `mod` lines from `lib.rs`. Items are private unless marked `pub`.
+
+**Unit tests sit at the bottom of each file**, in `#[cfg(test)] mod tests { … }`, compiled only by `cargo test`. Tests that exercise the whole app go in `tests/`.
+
+| Syntax | Meaning |
+|---|---|
+| `Result<T, E>` | Either a value `T` or an error `E`. Errors are values, not exceptions. |
+| `?` | If this is an error, return it now; otherwise take the value. |
+| `Option<T>` | A value or nothing; there is no `null`. |
+| `&self` / `&mut self` | A method that reads / changes the object. |
+| `#[derive(Debug, Clone, …)]` | Generates standard behaviour (printing, copying, comparing). |
+| `#[must_use]` | Warns if the caller ignores the return value. |
+| `impl Iterator<Item = &T>` | A lazy sequence, like a JS generator. |
+| `thiserror::Error` | Derives an error type with a message per variant. |
+
+## Commands
+
+```
+cargo run                                  # start the service
+cargo test                                 # all tests
+cargo clippy --all-targets -- -D warnings  # lints
+cargo fmt --all                            # format
+```
