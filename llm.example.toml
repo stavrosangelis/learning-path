@@ -1,0 +1,61 @@
+# LLM configuration template.
+#
+# Copy to `llm.toml` (gitignored, local only) and edit. The app reads it on start
+# and lets you pick a provider. If no provider is reachable, the app still works:
+# it falls back to preset goal templates and deterministic paths.
+#
+# Never commit llm.toml. Never put a key in this example file.
+
+# Provider used by default; you can switch in the UI.
+active = "ollama"
+
+# Seconds before an LLM call is abandoned and the fallback takes over.
+timeout_secs = 45
+
+# ---------------------------------------------------------------------------
+# Choosing a model
+#
+# The agent asks the model for two things:
+#   1. Structured JSON: turning a free-text goal into skills from the graph.
+#   2. Short explanations: why each step matters and how to practise it.
+# So what matters most is reliable JSON and instruction following, then speed.
+# General instruct models of about 14B parameters hit the sweet spot locally.
+#
+# Good fits:
+#   qwen3:14b          (Ollama)     / qwen/qwen3-14b (LM Studio)  - recommended local default:
+#                                     reliable JSON, good reasoning. Its "thinking" mode is slow;
+#                                     the app turns it off for these calls.
+#   qwen2.5:14b        (Ollama)     - solid JSON, no thinking mode, a bit faster.
+#   gemma3:27b         (Ollama)     - better explanations, but needs ~20 GB RAM and is slower.
+#   qwen/qwen3-4b      (LM Studio)  - fast on any machine; JSON is mostly fine, with weaker
+#                                     knowledge of niche stacks. Good for quick demos.
+#
+# Poor fits:
+#   *-coder models (e.g. qwen2.5-coder) - tuned for code, weaker at planning and prose.
+#   *-vl models (e.g. qwen3-vl)         - vision models; the extra weight buys nothing here.
+#   *-embedding / embed-text models     - cannot chat at all.
+#   models under ~3B                    - JSON breaks often, so you would mostly see the fallback.
+#
+# Hosted (needs an API key, billed separately from any chat subscription):
+#   claude-haiku-5-5   - fast and cheap, more than enough for structured extraction.
+#   claude-sonnet-5-5  - best paths and explanations, slower and costlier.
+# ---------------------------------------------------------------------------
+
+[providers.ollama]
+kind = "openai-compatible"
+base_url = "http://localhost:11434/v1"
+model = "qwen3:14b"
+
+[providers.lmstudio]
+kind = "openai-compatible"
+base_url = "http://localhost:1234/v1"
+model = "qwen/qwen3-14b"
+
+[providers.anthropic]
+kind = "anthropic"
+base_url = "https://api.anthropic.com"
+model = "claude-haiku-5-5"
+# Either paste the key here (llm.toml only!) ...
+api_key = ""
+# ... or name an environment variable to read it from instead:
+# api_key_env = "ANTHROPIC_API_KEY"

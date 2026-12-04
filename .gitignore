@@ -1,0 +1,11 @@
+/target
+
+# Local LLM config: may hold an API key. Never commit it; llm.example.toml is the template.
+/llm.toml
+
+# Local database and any secrets
+*.db
+*.db-shm
+*.db-wal
+.env
+.env.*

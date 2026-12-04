@@ -1,0 +1,59 @@
+# Work log
+
+Decisions that shaped this solution, and why. Each one is traceable in git:
+
+```
+git log --grep="Decision: D1" --oneline
+git log --oneline -- .worklog/README.md
+```
+
+## About your build
+
+| | |
+|---|---|
+| Stack you built in | Rust (axum, askama, htmx, SQLite) |
+| Interface (API, CLI, UI, other) | Web UI |
+| Coding agent(s) and model(s) | Claude Code, Claude Opus 5.5 |
+| LLM used in the agent feature | Local by default (Ollama / LM Studio, qwen3 14B); Anthropic API optional |
+| Extensions built, if any | |
+
+## Decisions
+
+### D1. Rust with a server-rendered web UI
+
+- **When:** day 1
+- **Area:** architecture
+- **Context:** The stack had to come from my "far" tier (Rust or Elixir). The demo has to show five capabilities on screen in three minutes.
+- **Options considered:** Elixir + Phoenix LiveView; Rust + JSON API + SPA; Rust + axum + askama templates + htmx; Rust CLI.
+- **Choice:** Rust, axum, askama, htmx, SQLite.
+- **Why:** Rust's type system makes idiomatic code easy to show and judge (enums, `Result`, traits). Server-rendered HTML with htmx gives a demo-friendly UI without a second language or build chain. SQLite needs no setup on the judge's machine. Trade-off: LiveView would have produced a richer UI faster.
+- **Agent's role:** The agent read the starter kit, proposed both stacks and recommended Rust with this UI approach. I confirmed Rust (my preference) and insisted on a web UI over a CLI.
+- **Commits:**
+- **Looking back:**
+
+### D2. LLM settings in a local, gitignored config file; local models by default
+
+- **When:** day 1
+- **Area:** agent setup, security
+- **Context:** The agent feature needs a provider, model and sometimes a key, but no secret may live in the repo, logs or stored data. My chat subscription does not include API access.
+- **Options considered:** `.env` file; settings and key in SQLite via a setup wizard; OS keychain for the key; a gitignored `llm.toml` with a committed `llm.example.toml`.
+- **Choice:** `llm.toml` (gitignored), read on start, offering the configured providers. Ollama and LM Studio are the defaults (no key); Anthropic is optional. The example file recommends models for this task.
+- **Why:** Keeping the key in SQLite would break the "no secrets in stored data" rule. A keychain is platform-specific, and judges may not run macOS. A config file works everywhere and stays out of git. Local models mean the project runs with no account at all.
+- **Agent's role:** I first proposed a setup wizard storing access info in SQLite; the agent pointed out that breaks the rule and suggested a keychain. I overruled the keychain on portability grounds and chose the config file. I also asked for model guidance in the example file.
+- **Commits:**
+- **Looking back:**
+
+### D3. Quality gates from the first commit
+
+- **When:** day 1
+- **Area:** tooling, agent setup
+- **Context:** Code is judged on how idiomatic it is, and I haven't written Rust in years, so I need fast, automatic feedback on the agent's output too.
+- **Options considered:** rely on review; CI only; strict lints + pinned toolchain + agent hooks + CI.
+- **Choice:** Pinned toolchain, clippy `pedantic` plus no `unwrap`/`expect` outside tests, a Claude Code hook that formats Rust files on edit and blocks `git commit` unless fmt, clippy and tests pass (and if `llm.toml` is staged), and the same checks in GitHub Actions.
+- **Why:** Mistakes get caught at the moment they're made, not in review. The pinned toolchain makes the build reproducible for judges. Trade-off: commits are slower, and pedantic clippy is sometimes noisy (two lints allowed).
+- **Agent's role:** The agent proposed and wrote the hooks, lint set and CI; I reviewed them.
+- **Commits:**
+- **Looking back:**
+
+## Anything else
+
