@@ -23,6 +23,16 @@ impl Store {
         Ok(())
     }
 
+    /// Forgets the profile's level in a skill. Deleting it twice is not an error.
+    pub async fn delete_level(&self, profile: ProfileId, skill: SkillId) -> Result<(), StoreError> {
+        sqlx::query("DELETE FROM profile_skills WHERE profile_id = ? AND skill_id = ?")
+            .bind(profile.get())
+            .bind(skill.get())
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     pub async fn levels(&self, profile: ProfileId) -> Result<BTreeMap<SkillId, Level>, StoreError> {
         sqlx::query_as::<_, (u32, String)>(
             "SELECT skill_id, level FROM profile_skills WHERE profile_id = ?",
@@ -256,6 +266,19 @@ mod tests {
         assert_eq!(
             levels,
             BTreeMap::from([(JS, Level::Beginner), (TS, Level::None)])
+        );
+    }
+
+    #[tokio::test]
+    async fn delete_level_forgets_only_that_skill_and_tolerates_repeats() {
+        let (store, id) = with_profile().await;
+        store.set_level(id, JS, Level::Advanced).await.unwrap();
+        store.set_level(id, TS, Level::Beginner).await.unwrap();
+        store.delete_level(id, JS).await.unwrap();
+        store.delete_level(id, JS).await.unwrap();
+        assert_eq!(
+            store.levels(id).await.unwrap(),
+            BTreeMap::from([(TS, Level::Beginner)])
         );
     }
 

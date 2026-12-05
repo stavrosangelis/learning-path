@@ -89,6 +89,17 @@ impl SkillGraph {
         std::iter::successors(parent_of(&id), parent_of)
     }
 
+    /// The skill and its ancestors, root first: JavaScript, Node.js, Next.js.
+    #[must_use]
+    pub fn lineage(&self, id: SkillId) -> Vec<&Skill> {
+        let mut chain: Vec<_> = std::iter::once(id)
+            .chain(self.ancestors(id))
+            .filter_map(|id| self.get(id))
+            .collect();
+        chain.reverse();
+        chain
+    }
+
     /// Checks a new custom skill before it is stored: the name must be free
     /// (with full Unicode case folding, which SQLite lacks) and the parent must
     /// exist with room for a child below it.
@@ -275,6 +286,21 @@ mod tests {
         let chain: Vec<_> = graph.ancestors(SkillId::new(113)).collect();
         assert_eq!(chain, [SkillId::new(33), SkillId::new(7)]);
         assert_eq!(graph.ancestors(SkillId::new(7)).count(), 0);
+    }
+
+    #[test]
+    fn lineage_is_root_first_and_ends_with_the_skill() {
+        let graph = small_graph();
+        let names = |id| -> Vec<&str> {
+            graph
+                .lineage(SkillId::new(id))
+                .into_iter()
+                .map(|skill| skill.name.as_str())
+                .collect()
+        };
+        assert_eq!(names(113), ["JavaScript", "Node.js", "Next.js"]);
+        assert_eq!(names(7), ["JavaScript"]);
+        assert_eq!(names(999), Vec::<&str>::new());
     }
 
     #[test]

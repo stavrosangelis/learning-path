@@ -103,5 +103,29 @@ git log --oneline -- .worklog/README.md
 - **Commits:**
 - **Looking back:**
 
+### D8. htmx through `hx-boost`, not page fragments
+
+- **When:** day 2
+- **Area:** UI
+- **Context:** Editing skills on the profile page should not reload the page, and later changes must update the gap and path on the same page.
+- **Options considered:** one endpoint per section returning an HTML fragment, with `hx-target` and `hx-swap` on each form; `hx-boost` on the page, which sends ordinary forms in the background and swaps in the new page.
+- **Choice:** `hx-boost`. Handlers stay plain HTML forms with redirects; htmx is configured to also show 422 responses (rejected forms) and to keep the scroll position. htmx is saved in `static/` so the app runs offline.
+- **Why:** No fragment templates or second response type per handler, so less code and fewer tests; every section, including the future gap and path, stays current after any change; the pages still work without JavaScript. Trade-off: each change sends the whole page.
+- **Agent's role:** htmx was settled in D1. I asked for an autocomplete skill picker; the agent built boosting and the native `<datalist>` without asking first and flagged both for review.
+- **Commits:**
+- **Looking back:**
+
+### D9. Tailwind CSS and daisyUI, built without Node
+
+- **When:** day 2
+- **Area:** UI, tooling
+- **Context:** The hand-written stylesheet looked plain. I like MUI, but it needs React, which D1 ruled out.
+- **Options considered:** Beer CSS (Material Design 3, no build); Pico CSS (styles plain HTML); Web Awesome components; Tailwind alone with our own component classes; Tailwind with daisyUI; a Rust port of Tailwind.
+- **Choice:** Tailwind v4 with the daisyUI 5 plugin, built by Tailwind's standalone CLI through `scripts/css.sh`. The CLI version is pinned and checksum-verified; the generated `static/app.css` is committed; the commit hook fails if it is out of date.
+- **Why:** I didn't like the look of Beer or Pico. daisyUI gives ready components and themes on top of Tailwind, so pages look finished with little markup. The standalone CLI keeps Node out of the repo, and committing the CSS means running the app needs no CSS tools.
+- **Agent's role:** The agent advised against MUI (a React frontend would contradict D1) and proposed the no-build libraries, recommending Beer CSS. I turned those down and leaned towards Tailwind; the agent proposed the standalone CLI and committing the output, and recommended its own component classes over daisyUI. I chose daisyUI and asked for the stale-CSS check in the hook.
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 

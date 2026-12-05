@@ -57,9 +57,10 @@ cargo fmt --all
 cargo clippy --all-targets -- -D warnings
 cargo test
 cargo run
+scripts/css.sh        # after changing classes in templates/ or styles/app.css
 ```
 
-A hook blocks `git commit` unless fmt, clippy and tests pass, and rustfmt runs after each Rust file edit.
+A hook blocks `git commit` unless fmt, clippy and tests pass and `static/app.css` is up to date (`scripts/css.sh --check`), and rustfmt runs after each Rust file edit.
 
 ## Git commits
 

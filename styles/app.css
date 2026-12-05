@@ -1,0 +1,6 @@
+/* Source of static/app.css. After changing this file or any template, run
+   scripts/css.sh (or scripts/css.sh --watch while working). */
+@import "tailwindcss" source("../templates");
+@plugin "./daisyui.mjs" {
+  themes: light --default, dark --prefersdark;
+}

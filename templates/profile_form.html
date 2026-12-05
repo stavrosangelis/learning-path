@@ -3,37 +3,46 @@
 {% block title %}{% if id.is_some() %}Edit profile{% else %}New profile{% endif %}{% endblock %}
 
 {% block content %}
-<h1>{% if id.is_some() %}{{ form.name }}{% else %}New profile{% endif %}</h1>
+<div class="card mx-auto max-w-xl bg-base-100 shadow-sm">
+  <div class="card-body">
+    <h1 class="card-title text-2xl">{% if id.is_some() %}Edit profile{% else %}New profile{% endif %}</h1>
 
-{% if let Some(error) = error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+    {% if let Some(error) = error %}<div role="alert" class="alert alert-error alert-soft">{{ error }}</div>{% endif %}
 
-<form method="post" action="{% if let Some(id) = id %}/profiles/{{ id }}{% else %}/profiles{% endif %}">
-  <label>Name
-    <input name="name" value="{{ form.name }}" required maxlength="100">
-  </label>
-  <label>Years of experience
-    <input name="experience_years" type="number" min="0" max="70" value="{{ form.experience_years }}" required>
-  </label>
-  <fieldset>
-    <legend>Goal (optional)</legend>
-    <label>Kind
-      <select name="goal_kind">
-        <option value="">No goal yet</option>
-        <option value="role" {% if form.goal_kind == "role" %}selected{% endif %}>A role</option>
-        <option value="project" {% if form.goal_kind == "project" %}selected{% endif %}>A project</option>
-        <option value="stack" {% if form.goal_kind == "stack" %}selected{% endif %}>A new stack</option>
-      </select>
-    </label>
-    <label>In your own words
-      <input name="goal" value="{{ form.goal }}" maxlength="500" placeholder="e.g. backend developer in Rust">
-    </label>
-  </fieldset>
-  <button type="submit">Save</button>
-</form>
+    <form method="post" action="{% if let Some(id) = id %}/profiles/{{ id }}{% else %}/profiles{% endif %}">
+      <fieldset class="fieldset">
+        <label class="label" for="name">Name</label>
+        <input class="input w-full" id="name" name="name" value="{{ form.name }}" required maxlength="100">
 
-{% if let Some(id) = id %}
-<form method="post" action="/profiles/{{ id }}/delete" onsubmit="return confirm('Delete this profile and all its skills?')">
-  <button type="submit" class="danger">Delete profile</button>
-</form>
-{% endif %}
+        <label class="label mt-2" for="experience_years">Years of experience</label>
+        <input class="input w-full" id="experience_years" name="experience_years" type="number" min="0" max="70" value="{{ form.experience_years }}" required>
+      </fieldset>
+
+      <fieldset class="fieldset mt-4 rounded-box border border-base-300 p-4">
+        <legend class="fieldset-legend">Goal <span class="font-normal opacity-60">(optional)</span></legend>
+        <label class="label" for="goal_kind">Kind</label>
+        <select class="select w-full" id="goal_kind" name="goal_kind">
+          <option value="">No goal yet</option>
+          <option value="role" {% if form.goal_kind == "role" %}selected{% endif %}>A role</option>
+          <option value="project" {% if form.goal_kind == "project" %}selected{% endif %}>A project</option>
+          <option value="stack" {% if form.goal_kind == "stack" %}selected{% endif %}>A new stack</option>
+        </select>
+        <label class="label mt-2" for="goal">In your own words</label>
+        <input class="input w-full" id="goal" name="goal" value="{{ form.goal }}" maxlength="500" placeholder="e.g. backend developer in Rust">
+      </fieldset>
+
+      <div class="card-actions mt-6 justify-end">
+        <a class="btn btn-ghost" href="{% if let Some(id) = id %}/profiles/{{ id }}{% else %}/profiles{% endif %}">Cancel</a>
+        <button class="btn btn-primary" type="submit">Save</button>
+      </div>
+    </form>
+
+    {% if let Some(id) = id %}
+    <div class="divider"></div>
+    <form method="post" action="/profiles/{{ id }}/delete" hx-confirm="Delete this profile and all its skills?">
+      <button class="btn btn-error btn-outline btn-sm" type="submit">Delete profile</button>
+    </form>
+    {% endif %}
+  </div>
+</div>
 {% endblock %}

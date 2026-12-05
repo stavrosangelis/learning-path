@@ -7,21 +7,22 @@ use super::skill::SkillId;
 /// (JavaScript, Node.js, Next.js, TypeScript).
 #[must_use]
 pub fn order(graph: &SkillGraph, mut gaps: Vec<Gap>) -> Vec<Gap> {
-    gaps.sort_by_cached_key(|gap| lineage(graph, gap.skill));
+    sort_by_family(graph, &mut gaps, |gap| gap.skill);
     gaps
 }
 
-/// Names from the root down to `id`, e.g. `["javascript", "node.js", "next.js"]`.
-/// Sorting by it gives parents first: a parent's lineage is a prefix of its
-/// child's, and a prefix sorts before any longer list that starts with it.
-fn lineage(graph: &SkillGraph, id: SkillId) -> Vec<String> {
-    let mut chain: Vec<_> = std::iter::once(id)
-        .chain(graph.ancestors(id))
-        .filter_map(|id| graph.get(id))
-        .map(|skill| name_key(&skill.name))
-        .collect();
-    chain.reverse();
-    chain
+/// Sorts items by their skill's place in the graph, the same way as [`order`].
+pub fn sort_by_family<T>(graph: &SkillGraph, items: &mut [T], skill: impl Fn(&T) -> SkillId) {
+    // Sorting by the lineage's names (`["javascript", "node.js"]`) gives parents
+    // first: a parent's lineage is a prefix of its child's, and a prefix sorts
+    // before any longer list that starts with it.
+    items.sort_by_cached_key(|item| {
+        graph
+            .lineage(skill(item))
+            .into_iter()
+            .map(|skill| name_key(&skill.name))
+            .collect::<Vec<_>>()
+    });
 }
 
 #[cfg(test)]

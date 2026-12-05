@@ -1,12 +1,12 @@
 use askama::Template;
 use axum::extract::{Path, State};
-use axum::http::StatusCode;
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Form, Router};
 use serde::Deserialize;
 
-use super::{AppError, render};
+use super::skills::{SkillErrors, SkillsView};
+use super::{AppError, render, unprocessable};
 use crate::domain::{Goal, Profile, ProfileDetails, ProfileId, UnknownVariant};
 use crate::store::Store;
 
@@ -15,7 +15,8 @@ pub(super) fn routes() -> Router<Store> {
         .route("/", get(|| async { Redirect::to("/profiles") }))
         .route("/profiles", get(list).post(create))
         .route("/profiles/new", get(new_form))
-        .route("/profiles/{id}", get(edit_form).post(update))
+        .route("/profiles/{id}", get(show).post(update))
+        .route("/profiles/{id}/edit", get(edit_form))
         .route("/profiles/{id}/delete", post(delete))
 }
 
@@ -25,6 +26,15 @@ struct ListPage {
     profiles: Vec<Profile>,
 }
 
+/// A saved profile: a summary of its details, its skills and its goal.
+#[derive(Template)]
+#[template(path = "profile.html")]
+struct ProfilePage {
+    profile: Profile,
+    skills: SkillsView,
+}
+
+/// Creating a profile, or editing its details.
 #[derive(Template)]
 #[template(path = "profile_form.html")]
 struct FormPage {
@@ -76,6 +86,22 @@ impl From<ProfileDetails> for ProfileForm {
     }
 }
 
+/// A saved profile's page. `errors` says which skills form was rejected, if any.
+pub(super) async fn profile_page(
+    store: &Store,
+    id: ProfileId,
+    errors: SkillErrors,
+) -> Result<Html<String>, AppError> {
+    render(&ProfilePage {
+        profile: store.profile(id).await?,
+        skills: SkillsView::load(store, id, errors).await?,
+    })
+}
+
+pub(super) fn to_profile(id: ProfileId) -> Response {
+    Redirect::to(&format!("/profiles/{id}")).into_response()
+}
+
 async fn list(State(store): State<Store>) -> Result<Html<String>, AppError> {
     render(&ListPage {
         profiles: store.profiles().await?,
@@ -88,6 +114,10 @@ async fn new_form() -> Result<Html<String>, AppError> {
         form: ProfileForm::default(),
         error: None,
     })
+}
+
+async fn show(State(store): State<Store>, Path(id): Path<i64>) -> Result<Html<String>, AppError> {
+    profile_page(&store, ProfileId::new(id), SkillErrors::default()).await
 }
 
 async fn edit_form(
@@ -107,10 +137,7 @@ async fn create(
     Form(form): Form<ProfileForm>,
 ) -> Result<Response, AppError> {
     match form.details() {
-        Ok(details) => {
-            let id = store.create_profile(&details).await?;
-            Ok(Redirect::to(&format!("/profiles/{id}")).into_response())
-        }
+        Ok(details) => Ok(to_profile(store.create_profile(&details).await?)),
         Err(error) => invalid(None, form, error),
     }
 }
@@ -124,7 +151,7 @@ async fn update(
     match form.details() {
         Ok(details) => {
             store.update_profile(id, &details).await?;
-            Ok(Redirect::to(&format!("/profiles/{id}")).into_response())
+            Ok(to_profile(id))
         }
         Err(error) => invalid(Some(id), form, error),
     }
@@ -137,12 +164,11 @@ async fn delete(State(store): State<Store>, Path(id): Path<i64>) -> Result<Redir
 
 /// Shows the form again with what the user typed and why it was rejected.
 fn invalid(id: Option<ProfileId>, form: ProfileForm, error: String) -> Result<Response, AppError> {
-    let page = render(&FormPage {
+    Ok(unprocessable(render(&FormPage {
         id,
         form,
         error: Some(error),
-    })?;
-    Ok((StatusCode::UNPROCESSABLE_ENTITY, page).into_response())
+    })?))
 }
 
 #[cfg(test)]
@@ -273,12 +299,30 @@ mod tests {
         let (app, store) = app().await;
         let goal = Goal::new(GoalKind::Project, "Ship a CLI").unwrap();
         let id = saved(&store, "Ana", Some(goal)).await;
-        let reply = send(&app, get(&format!("/profiles/{id}"))).await;
+        let reply = send(&app, get(&format!("/profiles/{id}/edit"))).await;
         assert_eq!(reply.status, StatusCode::OK);
         assert!(reply.body.contains(r#"value="Ana""#));
         assert!(reply.body.contains(r#"value="4""#));
         assert!(reply.body.contains(r#"value="project" selected"#));
         assert!(reply.body.contains(r#"value="Ship a CLI""#));
+    }
+
+    #[tokio::test]
+    async fn profile_page_summarises_the_details_and_links_to_edit() {
+        let (app, store) = app().await;
+        let goal = Goal::new(GoalKind::Role, "Backend developer").unwrap();
+        let id = saved(&store, "Ana", Some(goal)).await;
+        let reply = send(&app, get(&format!("/profiles/{id}"))).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert!(reply.body.contains("4 years of experience"));
+        assert!(reply.body.contains("Goal (role): Backend developer"));
+        assert!(
+            reply
+                .body
+                .contains(&format!(r#"href="/profiles/{id}/edit""#))
+        );
+        // Details are edited on their own page, not here.
+        assert!(!reply.body.contains(r#"name="experience_years""#));
     }
 
     #[tokio::test]
@@ -321,6 +365,7 @@ mod tests {
         let form = "name=Ana&experience_years=3&goal_kind=&goal=";
         for request in [
             get("/profiles/99"),
+            get("/profiles/99/edit"),
             post("/profiles/99", form),
             post("/profiles/99/delete", ""),
         ] {

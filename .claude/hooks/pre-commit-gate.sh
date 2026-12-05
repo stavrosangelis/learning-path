@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# PreToolUse hook: block `git commit` unless fmt, clippy and tests pass,
-# and refuse commits that stage the local LLM config.
+# PreToolUse hook: block `git commit` unless fmt, clippy and tests pass and
+# static/app.css matches the templates, and refuse commits that stage the local LLM config.
 set -uo pipefail
 [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
 
@@ -24,4 +24,5 @@ run() {
 run cargo fmt --all --check
 run cargo clippy --all-targets --locked -- -D warnings
 run cargo test --all-targets --locked --quiet
+run scripts/css.sh --check
 exit 0

@@ -2,11 +2,12 @@
 
 mod error;
 mod profiles;
+mod skills;
 
 use askama::Template;
 use axum::Router;
-use axum::http::Uri;
-use axum::response::{Html, Redirect};
+use axum::http::{StatusCode, Uri};
+use axum::response::{Html, IntoResponse, Redirect, Response};
 use tower_http::services::ServeDir;
 
 pub use error::AppError;
@@ -16,6 +17,7 @@ use crate::store::Store;
 pub fn router(store: Store) -> Router {
     Router::new()
         .merge(profiles::routes())
+        .merge(skills::routes())
         .nest_service("/static", ServeDir::new("static"))
         .fallback(trailing_slash)
         .with_state(store)
@@ -23,6 +25,11 @@ pub fn router(store: Store) -> Router {
 
 fn render(page: &impl Template) -> Result<Html<String>, AppError> {
     Ok(Html(page.render()?))
+}
+
+/// A page shown again because a form on it was rejected.
+fn unprocessable(page: Html<String>) -> Response {
+    (StatusCode::UNPROCESSABLE_ENTITY, page).into_response()
 }
 
 /// Unknown paths: `/profiles/` redirects to `/profiles`, anything else is a 404.
@@ -57,8 +64,9 @@ pub(crate) mod test_support {
         pub body: String,
     }
 
+    /// The whole app on an in-memory database with the real skill graph.
     pub async fn app() -> (Router, Store) {
-        let store = Store::in_memory().await.unwrap();
+        let store = crate::store::test_support::seeded().await;
         (super::router(store.clone()), store)
     }
 
@@ -132,7 +140,7 @@ mod tests {
     async fn serves_the_stylesheet() {
         let (app, _) = app().await;
         assert_eq!(
-            send(&app, get("/static/style.css")).await.status,
+            send(&app, get("/static/app.css")).await.status,
             StatusCode::OK
         );
     }

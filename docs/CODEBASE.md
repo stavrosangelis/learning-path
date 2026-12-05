@@ -28,15 +28,17 @@ src/
     mod.rs            ✅ Store (connect, in-memory for tests), StoreError
     profiles.rs       ✅ create, read, list, update, delete profiles
     skills.rs         ✅ seeding, custom skills, loading the graph; levels, goal and removed skills
-  web/                ✅ HTTP: routes, handlers, the app error type
-    mod.rs            ✅ router (all routes + /static), render helper
+  web/                ✅ HTTP: routes, handlers, the app error type; HTTP tests at the bottom of each file
+    mod.rs            ✅ router (all routes + /static), render helpers, trailing-slash redirect, test helpers
     error.rs          ✅ AppError → HTTP response (404, 500; details logged, not shown)
-    profiles.rs       ✅ profile list, create, edit, delete; form validation
+    profiles.rs       ✅ profile list, create, edit, delete; the profile page; form validation
+    skills.rs         ✅ skill levels, goal skills and custom skills on the profile page
   llm/                ⏳ LLM trait, Ollama/LM Studio client, output validation, fallback
 migrations/           ✅ database schema as numbered .sql files (never edit one that has run)
-templates/            ✅ HTML pages (askama, Jinja-like syntax); base.html is the layout
-static/               ✅ CSS (htmx script comes with the first htmx feature)
-tests/                ⏳ HTTP tests: whole app against in-memory SQLite
+templates/            ✅ HTML pages (askama, Jinja-like syntax) styled with Tailwind + daisyUI classes; base.html is the layout
+static/               ✅ served as-is: app.css (generated, committed) and htmx.min.js (htmx 2.0.11, saved locally so the app works offline)
+styles/               ✅ app.css, the Tailwind source of static/app.css; daisyui.mjs (daisyUI 5.8.3 plugin)
+scripts/css.sh        ✅ builds static/app.css with the Tailwind standalone CLI (no Node); --watch, --check
 data/skills.json      ✅ the skill taxonomy (id, name, parent_id; max depth 2); seeds the skills table at startup
 llm.example.toml      ✅ LLM settings template; copy to llm.toml (gitignored)
 docs/                 ✅ the brief, stack tiers, the plan (PLAN.md), this guide
@@ -50,6 +52,7 @@ docs/                 ✅ the brief, stack tiers, the plan (PLAN.md), this guide
 | Database queries | `src/store/` |
 | URLs and request handling | `src/web/` |
 | Pages and markup | `templates/` |
+| Styling | classes in `templates/`, theme in `styles/app.css`; then `scripts/css.sh` |
 | LLM prompts, calls and fallback | `src/llm/` |
 | LLM settings | `llm.example.toml` |
 | Why something was built this way | `.worklog/README.md` |
@@ -64,14 +67,15 @@ docs/                 ✅ the brief, stack tiers, the plan (PLAN.md), this guide
 | `rust-toolchain.toml` | Fixes the Rust version for every machine | `.nvmrc` |
 | `rustfmt.toml`, `clippy.toml` | Formatter and linter settings | `.prettierrc`, `.eslintrc` |
 | `target/` | Build output (gitignored) | `dist/` |
-| `.claude/` | Coding agent settings and hooks (format on edit, commit gate) | — |
+| `bin/` | Tailwind CLI, downloaded by `scripts/css.sh` (gitignored) | `node_modules/.bin` |
+| `.claude/` | Coding agent settings and hooks (format on edit, commit gate including the CSS check) | — |
 | `.github/workflows/ci.yml` | CI: fmt, clippy, tests | — |
 
 ## Reading Rust here
 
 **Modules are files.** `pub mod domain;` in `lib.rs` loads `src/domain/mod.rs`, which says `pub mod graph;` and so loads `src/domain/graph.rs`. To find something, follow the `mod` lines from `lib.rs`. Items are private unless marked `pub`.
 
-**Unit tests sit at the bottom of each file**, in `#[cfg(test)] mod tests { … }`, compiled only by `cargo test`. Tests that exercise the whole app go in `tests/`.
+**Unit tests sit at the bottom of each file**, in `#[cfg(test)] mod tests { … }`, compiled only by `cargo test`. HTTP tests too: they need crate-private helpers, so they live in `src/web/` rather than `tests/`.
 
 | Syntax | Meaning |
 |---|---|
@@ -91,4 +95,6 @@ cargo run                                  # start the service
 cargo test                                 # all tests
 cargo clippy --all-targets -- -D warnings  # lints
 cargo fmt --all                            # format
+scripts/css.sh                             # rebuild static/app.css after changing templates or styles
+scripts/css.sh --watch                     # … continuously, beside cargo run
 ```

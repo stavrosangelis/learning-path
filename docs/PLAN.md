@@ -23,7 +23,8 @@ CLAUDE.md, hooks (format on edit, commit gate), CI, lint rules, pinned toolchain
 ### 3. Storage and the first pages
 - **3a. Storage** ✅: sqlx + SQLite (D5), `migrations/0001_init.sql`, `src/store/`: all skills in one table seeded from `skills.json` (D7); profiles (create, read, list, update, delete), levels, goal skills, removed skills, custom skills. Several profiles, no login (D6).
 - **3b. Server and profile pages** ✅: `main.rs` wiring (including seeding skills at startup), app error type, layout, profile list and edit pages (axum, askama, htmx). HTTP tests against in-memory SQLite.
-- **3c. Gap and path pages** ⏳: show the gap and the path; add and remove skills with htmx.
+- **3c. Skills on the profile** ✅: current levels and the goal's skills (add, change, remove) with an autocomplete skill picker; custom skills; htmx via `hx-boost` (D8). Restyled with Tailwind + daisyUI (D9): profile summary with a separate edit page, two columns, custom skills folded away.
+- **3d. Gap and path** ⏳: on the profile page, the missing skills (have → need, and why) and the ordered path, updated as levels and goal skills change; remove a skill from the gap and restore it.
 
 ### 4. Progress check ⏳
 Step status, what comes next, replanning when the goal or profile changes, and a diff showing what changed. Invariant: done steps survive a replan.
@@ -45,6 +46,7 @@ Preset goals (fallback when no LLM), demo seed data, extensions, README (stack, 
 - A profile stores total years of experience, a current level per skill, and an optional goal (role, project or stack, plus free text). Profiles can be deleted.
 - All skills, taxonomy and custom, live in the database; custom skills are shared by all profiles, and the database assigns their IDs (D7).
 - Path: parents before children, each family together, siblings alphabetically (ignoring case). A step is a `Gap` until step 4 adds a status.
+- One page per profile: a summary of the details (edited on their own page), then two columns: skills and goal skills, then gap and path. Skills are picked from an autocomplete list (`<datalist>`) in family order. Until the LLM (step 5), and as its fallback, the goal's skills are picked by hand.
 - Gap analysis: prerequisites need the same level as the skill that pulls them in; prerequisites only for skills the user is missing; removed skills stay removed, even as prerequisites; one entry per skill (highest level, `Goal` over prerequisite).
 
 ## Open

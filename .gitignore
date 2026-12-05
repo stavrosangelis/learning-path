@@ -9,3 +9,6 @@
 *.db-wal
 .env
 .env.*
+
+# Tailwind standalone CLI, downloaded by scripts/css.sh
+/bin/

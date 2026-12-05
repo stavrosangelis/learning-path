@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+
+{% macro level_options(selected) %}
+  <option value="beginner" {% if selected == "beginner" %}selected{% endif %}>Beginner</option>
+  <option value="intermediate" {% if selected == "intermediate" %}selected{% endif %}>Intermediate</option>
+  <option value="advanced" {% if selected == "advanced" %}selected{% endif %}>Advanced</option>
+{% endmacro %}
+
+{% macro skills_card(title, empty, rows, list, error, button) %}
+<section class="card bg-base-100 shadow-sm">
+  <div class="card-body">
+    <h2 class="card-title">{{ title }}</h2>
+    {% if rows.is_empty() %}<p class="text-sm opacity-60">{{ empty }}</p>{% endif %}
+    <ul>
+      {% for row in rows.iter() %}
+      <li class="border-b border-base-200 py-2 last:border-0">
+        <form method="post" action="/profiles/{{ profile.id }}/{{ list }}" class="flex items-center gap-2">
+          <input type="hidden" name="skill" value="{{ row.skill.name }}">
+          <div class="min-w-0 flex-1">
+            <div class="truncate font-medium">{{ row.skill.name }}</div>
+            {% if !row.skill.family.is_empty() %}<div class="truncate text-xs opacity-60">{{ row.skill.family }}</div>{% endif %}
+          </div>
+          <select class="select select-sm w-36" name="level" aria-label="Level for {{ row.skill.name }}" onchange="this.form.requestSubmit()">
+            {% call level_options(row.level.as_str()) %}{% endcall %}
+          </select>
+          <noscript><button class="btn btn-sm" type="submit">Save</button></noscript>
+          <button class="btn btn-square btn-ghost btn-sm" type="submit" formaction="/profiles/{{ profile.id }}/{{ list }}/{{ row.skill.id }}/delete" aria-label="Remove {{ row.skill.name }}" title="Remove">✕</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ul>
+    {% if let Some(error) = error %}<div role="alert" class="alert alert-error alert-soft text-sm">{{ error }}</div>{% endif %}
+    <form method="post" action="/profiles/{{ profile.id }}/{{ list }}" class="join mt-2 w-full">
+      <input class="input input-sm join-item flex-1" name="skill" list="skill-choices" required placeholder="Start typing a skill" aria-label="Skill">
+      <select class="select select-sm join-item w-36" name="level" aria-label="Level">{% call level_options("beginner") %}{% endcall %}</select>
+      <button class="btn btn-primary btn-sm join-item" type="submit">{{ button }}</button>
+    </form>
+  </div>
+</section>
+{% endmacro %}
+
+{% block title %}{{ profile.details.name() }}{% endblock %}
+
+{% block content %}
+<section class="card bg-base-100 shadow-sm">
+  <div class="card-body flex-row items-start justify-between gap-4">
+    <div>
+      <h1 class="text-2xl font-semibold">{{ profile.details.name() }}</h1>
+      <p class="opacity-70">
+        {{ profile.details.experience_years() }} years of experience
+        {% if let Some(goal) = profile.details.goal() %}
+        · Goal ({{ goal.kind().as_str() }}): {{ goal.text() }}
+        {% else %}
+        · No goal yet
+        {% endif %}
+      </p>
+    </div>
+    <a class="btn btn-sm" href="/profiles/{{ profile.id }}/edit">Edit</a>
+  </div>
+</section>
+
+<datalist id="skill-choices">
+  {% for choice in skills.choices %}
+  <option value="{{ choice.name }}">{% if !choice.family.is_empty() %}{{ choice.family }} › {{ choice.name }}{% endif %}</option>
+  {% endfor %}
+</datalist>
+
+<div class="grid gap-6 md:grid-cols-2">
+  {% call skills_card("Your skills", "Add the skills you know, and how well.", skills.levels, "skills", skills.errors.levels, "Add") %}{% endcall %}
+  {% call skills_card("What the goal needs", "Add the skills your goal needs, and the level for each.", skills.goal, "goal-skills", skills.errors.goal, "Add") %}{% endcall %}
+</div>
+
+<details class="collapse collapse-arrow bg-base-100 shadow-sm" {% if skills.errors.custom.is_some() %}open{% endif %}>
+  <summary class="collapse-title font-medium">Missing a skill? Add a custom one</summary>
+  <div class="collapse-content space-y-3">
+    <p class="text-sm opacity-70">It is added to the list for every profile. Give it a parent to keep families together, e.g. Axum under Rust.</p>
+    {% if let Some(error) = skills.errors.custom %}<div role="alert" class="alert alert-error alert-soft text-sm">{{ error }}</div>{% endif %}
+    <form method="post" action="/profiles/{{ profile.id }}/custom-skills" class="join w-full">
+      <input class="input input-sm join-item flex-1" name="name" required maxlength="100" placeholder="New skill" aria-label="New skill">
+      <input class="input input-sm join-item flex-1" name="parent" list="skill-choices" placeholder="Parent (optional)" aria-label="Parent skill">
+      <button class="btn btn-primary btn-sm join-item" type="submit">Add to the list</button>
+    </form>
+  </div>
+</details>
+{% endblock %}
