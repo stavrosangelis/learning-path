@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use axum::extract::{Path, State};
 use axum::response::Response;
 use axum::routing::post;
@@ -55,48 +57,39 @@ pub(super) struct SkillErrors {
 }
 
 impl SkillsView {
-    pub(super) async fn load(
-        store: &Store,
-        profile: ProfileId,
+    pub(super) fn new(
+        graph: &SkillGraph,
+        levels: &BTreeMap<SkillId, Level>,
+        goal: &[Requirement],
         errors: SkillErrors,
-    ) -> Result<Self, AppError> {
-        let graph = store.skill_graph().await?;
+    ) -> Self {
         let rows = |pairs: Vec<(SkillId, Level)>| {
             let mut rows: Vec<_> = pairs
                 .into_iter()
                 .map(|(id, level)| Row {
-                    skill: SkillName::new(&graph, id),
+                    skill: SkillName::new(graph, id),
                     level,
                 })
                 .collect();
-            sort_by_family(&graph, &mut rows, |row| row.skill.id);
+            sort_by_family(graph, &mut rows, |row| row.skill.id);
             rows
         };
-        let levels = rows(store.levels(profile).await?.into_iter().collect());
-        let goal = rows(
-            store
-                .goal_skills(profile)
-                .await?
-                .into_iter()
-                .map(|req| (req.skill, req.level))
-                .collect(),
-        );
         let mut choices: Vec<_> = graph
             .skills()
-            .map(|skill| SkillName::new(&graph, skill.id))
+            .map(|skill| SkillName::new(graph, skill.id))
             .collect();
-        sort_by_family(&graph, &mut choices, |skill| skill.id);
-        Ok(Self {
+        sort_by_family(graph, &mut choices, |skill| skill.id);
+        Self {
             choices,
-            levels,
-            goal,
+            levels: rows(levels.iter().map(|(&id, &level)| (id, level)).collect()),
+            goal: rows(goal.iter().map(|req| (req.skill, req.level)).collect()),
             errors,
-        })
+        }
     }
 }
 
 impl SkillName {
-    fn new(graph: &SkillGraph, id: SkillId) -> Self {
+    pub(super) fn new(graph: &SkillGraph, id: SkillId) -> Self {
         let mut lineage = graph.lineage(id);
         let name = lineage
             .pop()

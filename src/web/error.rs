@@ -1,6 +1,7 @@
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 
+use crate::domain::GraphError;
 use crate::store::StoreError;
 
 /// The one error type handlers return. Internal details are logged, never shown.
@@ -18,6 +19,14 @@ impl From<StoreError> for AppError {
             StoreError::NotFound => Self::NotFound,
             other => Self::Internal(other.to_string()),
         }
+    }
+}
+
+/// Stored skill references are checked by foreign keys, so a graph error here
+/// means inconsistent data, not bad input.
+impl From<GraphError> for AppError {
+    fn from(err: GraphError) -> Self {
+        Self::Internal(err.to_string())
     }
 }
 

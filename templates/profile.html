@@ -70,6 +70,45 @@
   {% call skills_card("What the goal needs", "Add the skills your goal needs, and the level for each.", skills.goal, "goal-skills", skills.errors.goal, "Add") %}{% endcall %}
 </div>
 
+<section class="card bg-base-100 shadow-sm">
+  <div class="card-body">
+    <h2 class="card-title">Learning path</h2>
+    {% if path.steps.is_empty() %}
+    <p class="text-sm opacity-60">Nothing to learn yet: add the skills your goal needs, at a level above yours.</p>
+    {% else %}
+    <p class="text-sm opacity-70">The skills you're missing, in the order to learn them: each skill after the one it builds on.</p>
+    {% endif %}
+    <ol>
+      {% for step in path.steps %}
+      <li class="flex items-center gap-3 border-b border-base-200 py-2 last:border-0">
+        <span class="badge badge-neutral badge-sm">{{ loop.index }}</span>
+        <div class="min-w-0 flex-1">
+          <div class="truncate font-medium">{{ step.skill.name }}</div>
+          <div class="truncate text-xs opacity-60">
+            {% if let Some(child) = step.needed_for %}Needed for {{ child }}{% else %}Your goal needs it{% endif %}
+            {% if !step.skill.family.is_empty() %} · {{ step.skill.family }}{% endif %}
+          </div>
+        </div>
+        <span class="text-sm capitalize whitespace-nowrap">{{ step.have.as_str() }} → <strong>{{ step.need.as_str() }}</strong></span>
+        <form method="post" action="/profiles/{{ profile.id }}/removed-skills/{{ step.skill.id }}">
+          <button class="btn btn-ghost btn-xs" type="submit" title="Leave it out of the path, e.g. if you know it from elsewhere">Remove</button>
+        </form>
+      </li>
+      {% endfor %}
+    </ol>
+    {% if !path.removed.is_empty() %}
+    <div class="flex flex-wrap items-center gap-2 text-sm">
+      <span class="opacity-70">Left out:</span>
+      {% for skill in path.removed %}
+      <form method="post" action="/profiles/{{ profile.id }}/removed-skills/{{ skill.id }}/delete">
+        <button class="btn btn-outline btn-xs" type="submit" aria-label="Restore {{ skill.name }}" title="Put it back in the path">{{ skill.name }} ↺</button>
+      </form>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+
 <details class="collapse collapse-arrow bg-base-100 shadow-sm" {% if skills.errors.custom.is_some() %}open{% endif %}>
   <summary class="collapse-title font-medium">Missing a skill? Add a custom one</summary>
   <div class="collapse-content space-y-3">

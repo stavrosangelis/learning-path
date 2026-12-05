@@ -5,6 +5,7 @@ use axum::routing::{get, post};
 use axum::{Form, Router};
 use serde::Deserialize;
 
+use super::path::PathView;
 use super::skills::{SkillErrors, SkillsView};
 use super::{AppError, render, unprocessable};
 use crate::domain::{Goal, Profile, ProfileDetails, ProfileId, UnknownVariant};
@@ -32,6 +33,7 @@ struct ListPage {
 struct ProfilePage {
     profile: Profile,
     skills: SkillsView,
+    path: PathView,
 }
 
 /// Creating a profile, or editing its details.
@@ -92,9 +94,15 @@ pub(super) async fn profile_page(
     id: ProfileId,
     errors: SkillErrors,
 ) -> Result<Html<String>, AppError> {
+    let profile = store.profile(id).await?;
+    let graph = store.skill_graph().await?;
+    let levels = store.levels(id).await?;
+    let goal = store.goal_skills(id).await?;
+    let removed = store.removed_skills(id).await?;
     render(&ProfilePage {
-        profile: store.profile(id).await?,
-        skills: SkillsView::load(store, id, errors).await?,
+        profile,
+        path: PathView::new(&graph, &levels, &goal, &removed)?,
+        skills: SkillsView::new(&graph, &levels, &goal, errors),
     })
 }
 

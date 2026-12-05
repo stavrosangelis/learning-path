@@ -33,6 +33,7 @@ src/
     error.rs          ✅ AppError → HTTP response (404, 500; details logged, not shown)
     profiles.rs       ✅ profile list, create, edit, delete; the profile page; form validation
     skills.rs         ✅ skill levels, goal skills and custom skills on the profile page
+    path.rs           ✅ gap and learning path on the profile page; remove and restore a step
   llm/                ⏳ LLM trait, Ollama/LM Studio client, output validation, fallback
 migrations/           ✅ database schema as numbered .sql files (never edit one that has run)
 templates/            ✅ HTML pages (askama, Jinja-like syntax) styled with Tailwind + daisyUI classes; base.html is the layout
