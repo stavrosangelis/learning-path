@@ -41,7 +41,7 @@ src/
     settings.rs       ✅ settings page: pick the LLM provider from llm.toml
   llm/                ✅ the LLM: trait, errors, the provider in use
     config.rs         ✅ Providers: the list in llm.toml (never logs or shows its contents), selection
-    openai.rs         ✅ OpenAI-compatible client (Ollama, LM Studio), with timeout
+    openai.rs         ✅ OpenAI-compatible client (Ollama, LM Studio): async-openai's chat types, our timeout and errors
   agent/              ✅ the agent feature: goal text → suggested goal skills
     mod.rs            ✅ suggest(): prompt, LLM call, fallback on any failure; MAX_* limits
     reply.rs          ✅ reads the LLM's JSON and keeps only what fits the skill graph

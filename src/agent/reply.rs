@@ -131,7 +131,6 @@ struct Checker<'g> {
 /// Names left out, by reason. Names come from the LLM, so they are shortened.
 #[derive(Default)]
 struct Notes {
-    unknown: Vec<String>,
     bad_level: Vec<String>,
     rejected_new: Vec<String>,
     over_limit: Vec<String>,
@@ -144,7 +143,14 @@ struct Notes {
 impl Checker<'_> {
     fn existing(&mut self, name: &str, level: Option<&str>) {
         let Some(skill) = self.graph.find_by_name(name) else {
-            self.notes.unknown.push(short(name));
+            // Models often list a missing technology here (Rust for "backend
+            // Rust developer") instead of under new_skills; the intent is clear,
+            // and it still has to pass every check for a new skill.
+            self.new_skill(&RawNewSkill {
+                name: name.to_owned(),
+                parent: None,
+                level: level.map(str::to_owned),
+            });
             return;
         };
         if self.goal.contains(&skill.id) {
@@ -252,7 +258,6 @@ impl Notes {
         let unreadable = (self.unreadable > 0)
             .then(|| format!("{} entries in the answer couldn't be read", self.unreadable));
         [
-            ("Not in the skill list", self.unknown),
             ("Unknown level", self.bad_level),
             ("New skills left out", self.rejected_new),
             ("Left out, over the limit", self.over_limit),
@@ -353,22 +358,23 @@ mod tests {
     }
 
     #[test]
-    fn unknown_names_and_levels_are_left_out_and_noted() {
+    fn unlisted_names_become_new_skills_and_bad_levels_are_noted() {
+        // How qwen3-14b answers "backend Rust developer": Rust under "skills".
         let reply = read_ok(
             r#"{"skills": [
-                {"name": "Rustacean", "level": "beginner"},
+                {"name": "Rust", "level": "advanced"},
                 {"name": "Docker", "level": "expert"},
                 {"name": "SQL", "level": "none"},
                 {"name": "PostgreSQL", "level": "beginner"}]}"#,
         );
-        assert_eq!(reply.skills, [existing("PostgreSQL", Level::Beginner)]);
         assert_eq!(
-            reply.notes,
+            reply.skills,
             [
-                "Not in the skill list: Rustacean",
-                "Unknown level: Docker, SQL"
+                new("Rust", None, Level::Advanced),
+                existing("PostgreSQL", Level::Beginner)
             ]
         );
+        assert_eq!(reply.notes, ["Unknown level: Docker, SQL"]);
     }
 
     #[test]

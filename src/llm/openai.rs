@@ -1,10 +1,16 @@
 use std::time::Duration;
 
-use serde::{Deserialize, Serialize};
+use async_openai::types::chat::{
+    ChatCompletionRequestSystemMessage, ChatCompletionRequestUserMessage,
+    CreateChatCompletionRequest, CreateChatCompletionResponse, ReasoningEffort,
+};
 
 use super::{BoxFuture, Llm, LlmError};
 
-/// The chat completions API that Ollama, LM Studio and others serve.
+/// The chat completions API that Ollama, LM Studio and others serve. Requests
+/// and replies use the `OpenAI` API's own types (from `async-openai`), so their
+/// shape follows the spec; sending stays here so every failure maps to an
+/// [`LlmError`] with its HTTP status, whatever the server's error body looks like.
 #[derive(Debug)]
 pub struct OpenAiCompatible {
     http: reqwest::Client,
@@ -25,28 +31,28 @@ impl OpenAiCompatible {
         }
     }
 
-    async fn call(&self, system: &str, user: &str) -> Result<String, LlmError> {
-        let request = Request {
-            model: &self.model,
-            messages: [
-                Message {
-                    role: "system",
-                    content: system,
-                },
-                Message {
-                    role: "user",
-                    content: user,
-                },
+    fn request(&self, system: &str, user: &str) -> CreateChatCompletionRequest {
+        CreateChatCompletionRequest {
+            model: self.model.clone(),
+            messages: vec![
+                ChatCompletionRequestSystemMessage::from(system).into(),
+                ChatCompletionRequestUserMessage::from(user).into(),
             ],
-            temperature: 0.0,
-            reasoning_effort: "none",
-            stream: false,
-        };
+            temperature: Some(0.0),
+            // Thinking models (Qwen3) otherwise reason for minutes before
+            // answering; Ollama and LM Studio both honour it.
+            reasoning_effort: Some(ReasoningEffort::None),
+            stream: Some(false),
+            ..CreateChatCompletionRequest::default()
+        }
+    }
+
+    async fn call(&self, system: &str, user: &str) -> Result<String, LlmError> {
         let response = self
             .http
             .post(&self.url)
             .timeout(self.timeout)
-            .json(&request)
+            .json(&self.request(system, user))
             .send()
             .await
             .map_err(|err| self.error(&err))?;
@@ -55,7 +61,8 @@ impl OpenAiCompatible {
             code if !response.status().is_success() => return Err(LlmError::Status(code)),
             _ => {}
         }
-        let reply: Reply = response.json().await.map_err(|err| self.error(&err))?;
+        let reply: CreateChatCompletionResponse =
+            response.json().await.map_err(|err| self.error(&err))?;
         reply
             .choices
             .into_iter()
@@ -90,38 +97,6 @@ impl Llm for OpenAiCompatible {
     }
 }
 
-#[derive(Serialize)]
-struct Request<'a> {
-    model: &'a str,
-    messages: [Message<'a>; 2],
-    temperature: f32,
-    /// Thinking models (Qwen3) otherwise reason for minutes before answering;
-    /// Ollama and LM Studio both accept it, and servers without it ignore it.
-    reasoning_effort: &'a str,
-    stream: bool,
-}
-
-#[derive(Serialize)]
-struct Message<'a> {
-    role: &'a str,
-    content: &'a str,
-}
-
-#[derive(Deserialize)]
-struct Reply {
-    choices: Vec<Choice>,
-}
-
-#[derive(Deserialize)]
-struct Choice {
-    message: ReplyMessage,
-}
-
-#[derive(Deserialize)]
-struct ReplyMessage {
-    content: Option<String>,
-}
-
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -129,10 +104,10 @@ mod tests {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use super::*;
+    use crate::llm::test_support::{self, completion};
 
     fn answer(content: &str) -> ResponseTemplate {
-        ResponseTemplate::new(200)
-            .set_body_json(json!({"choices": [{"message": {"content": content}}]}))
+        ResponseTemplate::new(200).set_body_json(test_support::answer(content))
     }
 
     async fn call_with(response: ResponseTemplate) -> Result<String, LlmError> {
@@ -159,6 +134,7 @@ mod tests {
                 "model": "test-model",
                 "reasoning_effort": "none",
                 "stream": false,
+                "temperature": 0.0,
                 "messages": [
                     {"role": "system", "content": "be brief"},
                     {"role": "user", "content": "hi"}
@@ -197,7 +173,12 @@ mod tests {
 
     #[tokio::test]
     async fn a_reply_that_isnt_chat_json_is_bad() {
-        for body in ["not json", r#"{"error": "oops"}"#] {
+        // The last one lacks the spec's required `id`, `object` and `created`.
+        for body in [
+            "not json",
+            r#"{"error": "oops"}"#,
+            r#"{"choices": [{"index": 0, "message": {"role": "assistant", "content": "hi"}}]}"#,
+        ] {
             let reply = ResponseTemplate::new(200).set_body_string(body);
             assert_eq!(call_with(reply).await, Err(LlmError::BadReply), "{body}");
         }
@@ -205,10 +186,12 @@ mod tests {
 
     #[tokio::test]
     async fn empty_or_missing_content_is_empty() {
+        let message =
+            |content| json!([{"index": 0, "message": {"role": "assistant", "content": content}}]);
         for body in [
-            json!({"choices": []}),
-            json!({"choices": [{"message": {"content": "  \n"}}]}),
-            json!({"choices": [{"message": {"content": null}}]}),
+            completion(&json!([])),
+            completion(&message(json!("  \n"))),
+            completion(&message(json!(null))),
         ] {
             let reply = ResponseTemplate::new(200).set_body_json(&body);
             assert_eq!(call_with(reply).await, Err(LlmError::Empty), "{body}");

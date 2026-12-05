@@ -63,12 +63,13 @@ pub struct Request<'a> {
 /// Suggests goal skills, with the LLM if there is one and it gives a usable
 /// answer, otherwise with the fallback.
 pub async fn suggest(provider: &Provider, graph: &SkillGraph, request: Request<'_>) -> Suggestion {
-    let reason = match provider {
-        Provider::Unavailable(reason) => reason.clone(),
+    // Notes on a readable but unusable answer stay, so the user sees why.
+    let (reason, notes) = match provider {
+        Provider::Unavailable(reason) => (reason.clone(), Vec::new()),
         Provider::Ready(llm) => {
             let user = prompt(graph, request);
             match llm.complete(SYSTEM, &user).await {
-                Err(err) => err.to_string(),
+                Err(err) => (err.to_string(), Vec::new()),
                 Ok(answer) => match reply::read(graph, &answer, request.goal_skills) {
                     Ok(reply) if !reply.skills.is_empty() || reply.already_in_goal => {
                         return Suggestion {
@@ -79,8 +80,8 @@ pub async fn suggest(provider: &Provider, graph: &SkillGraph, request: Request<'
                             notes: reply.notes,
                         };
                     }
-                    Ok(_) => "the AI suggested no usable skills".to_owned(),
-                    Err(reason) => reason,
+                    Ok(reply) => ("the AI suggested no usable skills".to_owned(), reply.notes),
+                    Err(reason) => (reason, Vec::new()),
                 },
             }
         }
@@ -88,7 +89,7 @@ pub async fn suggest(provider: &Provider, graph: &SkillGraph, request: Request<'
     Suggestion {
         source: Source::Fallback { reason },
         skills: fallback::suggest(graph, request),
-        notes: Vec::new(),
+        notes,
     }
 }
 
@@ -200,10 +201,6 @@ mod tests {
                 "the AI didn't answer within 45 s",
             ),
             (Ok("no idea"), "the AI's answer wasn't JSON"),
-            (
-                Ok(r#"{"skills": ["Cobol on Wheels"]}"#),
-                "the AI suggested no usable skills",
-            ),
         ];
         for (answer, reason) in cases {
             let suggestion = run(&Provider::Ready(fake(answer))).await;
@@ -216,6 +213,20 @@ mod tests {
             assert_eq!(suggestion.skills, docker(DEFAULT_LEVEL), "{reason}");
             assert_eq!(suggestion.notes, Vec::<String>::new());
         }
+    }
+
+    #[tokio::test]
+    async fn a_readable_but_unusable_answer_falls_back_and_keeps_its_notes() {
+        let answer = r#"{"skills": [{"name": "Docker", "level": "expert"}]}"#;
+        let suggestion = run(&Provider::Ready(fake(Ok(answer)))).await;
+        assert_eq!(
+            suggestion.source,
+            Source::Fallback {
+                reason: "the AI suggested no usable skills".into()
+            }
+        );
+        assert_eq!(suggestion.skills, docker(DEFAULT_LEVEL));
+        assert_eq!(suggestion.notes, ["Unknown level: Docker"]);
     }
 
     #[tokio::test]

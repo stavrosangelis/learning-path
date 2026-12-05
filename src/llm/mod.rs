@@ -51,3 +51,28 @@ pub enum Provider {
     Ready(Arc<dyn Llm>),
     Unavailable(String),
 }
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    use serde_json::{Value, json};
+
+    /// A chat completion shaped as the `OpenAI` spec requires, with these choices.
+    pub fn completion(choices: &Value) -> Value {
+        json!({
+            "id": "chatcmpl-1",
+            "object": "chat.completion",
+            "created": 1_800_000_000,
+            "model": "test-model",
+            "choices": choices
+        })
+    }
+
+    /// A completion whose one answer is `content`.
+    pub fn answer(content: &str) -> Value {
+        completion(&json!([{
+            "index": 0,
+            "message": {"role": "assistant", "content": content},
+            "finish_reason": "stop"
+        }]))
+    }
+}

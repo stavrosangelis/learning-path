@@ -162,7 +162,7 @@ mod tests {
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
     use crate::domain::{Goal, GoalKind, Level, ProfileDetails, ProfileId, Requirement};
-    use crate::llm::Providers;
+    use crate::llm::{Providers, test_support};
     use crate::store::Store;
     use crate::web::test_support::{Reply, app, app_with, get, post, send};
 
@@ -183,8 +183,7 @@ mod tests {
     }
 
     fn answer(content: &serde_json::Value) -> ResponseTemplate {
-        ResponseTemplate::new(200)
-            .set_body_json(json!({"choices": [{"message": {"content": content.to_string()}}]}))
+        ResponseTemplate::new(200).set_body_json(test_support::answer(&content.to_string()))
     }
 
     async fn profile(store: &Store, goal: Option<&str>) -> ProfileId {
@@ -222,7 +221,7 @@ mod tests {
     #[tokio::test]
     async fn an_ai_suggestion_is_shown_then_accepted_into_the_goal() {
         let (app, store, _server) = with_ai(answer(&json!({
-            "skills": [{"name": "Docker", "level": "advanced"}, {"name": "Nope", "level": "beginner"}],
+            "skills": [{"name": "Docker", "level": "advanced"}, {"name": "SQL", "level": "expert"}],
             "new_skills": [{"name": "Rust", "parent": null, "level": "beginner"}]
         })))
         .await;
@@ -233,7 +232,7 @@ mod tests {
         assert!(body.contains("Suggested by mock-model"));
         assert!(body.contains(">Docker"));
         assert!(body.contains("Rust <span class=\"badge badge-accent badge-xs\">new skill</span>"));
-        assert!(body.contains("Not in the skill list: Nope"));
+        assert!(body.contains("Unknown level: SQL"));
         assert_eq!(store.goal_skills(id).await.unwrap(), []);
 
         assert_back_to_profile(&post_to(&app, id, "suggestion/accept").await, id);

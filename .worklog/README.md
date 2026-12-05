@@ -175,5 +175,17 @@ git log --oneline -- .worklog/README.md
 - **Commits:**
 - **Looking back:**
 
+### D14. OpenAI's chat types from async-openai; sending stays ours
+
+- **When:** day 3
+- **Area:** agent, dependencies
+- **Context:** Hand-written request and reply types could drift from the API; a thinking setting the servers ignored made Ollama take ~110 s.
+- **Options considered:** keep our own types; the async-openai client; only its chat types (`chat-completion-types`), sent with our reqwest call.
+- **Choice:** Only the types. Requests and replies are the spec's, so a reply missing required fields is rejected; `reasoning_effort: none` is a typed value.
+- **Why:** Its client loses the HTTP status when an error body isn't OpenAI-shaped (LM Studio's isn't), and it reads `OPENAI_API_KEY` from the environment, which would be sent to local servers. Our call keeps every failure's reason for the UI.
+- **Agent's role:** I asked for the package to enforce compatibility; the agent found the status and key issues in its client and proposed using only the types.
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 
