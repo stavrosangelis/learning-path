@@ -5,9 +5,9 @@ use axum::extract::{Path, State};
 use axum::response::Response;
 use axum::routing::post;
 
-use super::AppError;
 use super::profiles::to_profile;
 use super::skills::SkillName;
+use super::{AppError, AppState};
 use crate::domain::path::sort_by_family;
 use crate::domain::progress::{changes, next, order, replan};
 use crate::domain::{
@@ -15,7 +15,7 @@ use crate::domain::{
 };
 use crate::store::Store;
 
-pub(super) fn routes() -> Router<Store> {
+pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/profiles/{id}/path", post(apply))
         .route("/profiles/{id}/path/{skill}/{need}/done", post(complete))

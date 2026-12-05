@@ -2,7 +2,9 @@
 
 mod path;
 mod profiles;
+mod settings;
 mod skills;
+mod suggestions;
 
 use std::str::FromStr;
 

@@ -29,13 +29,23 @@ src/
     profiles.rs       ✅ create, read, list, update, delete profiles
     skills.rs         ✅ seeding, custom skills, loading the graph; levels, goal and removed skills
     path.rs           ✅ the saved path; marking a step done or undoing it, with the level
+    suggestions.rs    ✅ the agent's open suggestion; accepting it (new skills + goal skills)
+    settings.rs       ✅ app settings: the LLM provider picked on the settings page
   web/                ✅ HTTP: routes, handlers, the app error type; HTTP tests at the bottom of each file
     mod.rs            ✅ router (all routes + /static), render helpers, trailing-slash redirect, test helpers
     error.rs          ✅ AppError → HTTP response (404, 500; details logged, not shown)
     profiles.rs       ✅ profile list, create, edit, delete; the profile page; form validation
     skills.rs         ✅ skill levels, goal skills and custom skills on the profile page
     path.rs           ✅ learning path card: saved steps, changes preview and apply, done/undo, remove/restore
-  llm/                ⏳ LLM trait, Ollama/LM Studio client, output validation, fallback
+    agent.rs          ✅ suggest, accept, dismiss; the suggestion on the profile page
+    settings.rs       ✅ settings page: pick the LLM provider from llm.toml
+  llm/                ✅ the LLM: trait, errors, the provider in use
+    config.rs         ✅ Providers: the list in llm.toml (never logs or shows its contents), selection
+    openai.rs         ✅ OpenAI-compatible client (Ollama, LM Studio), with timeout
+  agent/              ✅ the agent feature: goal text → suggested goal skills
+    mod.rs            ✅ suggest(): prompt, LLM call, fallback on any failure; MAX_* limits
+    reply.rs          ✅ reads the LLM's JSON and keeps only what fits the skill graph
+    fallback.rs       ✅ deterministic: skill names found in the goal text
 migrations/           ✅ database schema as numbered .sql files (never edit one that has run)
 templates/            ✅ HTML pages (askama, Jinja-like syntax) styled with Tailwind + daisyUI classes; base.html is the layout
 static/               ✅ served as-is: app.css (generated, committed) and htmx.min.js (htmx 2.0.11, saved locally so the app works offline)
@@ -55,7 +65,8 @@ docs/                 ✅ the brief, stack tiers, the plan (PLAN.md), this guide
 | URLs and request handling | `src/web/` |
 | Pages and markup | `templates/` |
 | Styling | classes in `templates/`, theme in `styles/app.css`; then `scripts/css.sh` |
-| LLM prompts, calls and fallback | `src/llm/` |
+| LLM prompts, checks and fallback | `src/agent/` |
+| LLM client and config | `src/llm/` |
 | LLM settings | `llm.example.toml` |
 | Why something was built this way | `.worklog/README.md` |
 | What's done and what's next | `docs/PLAN.md` |

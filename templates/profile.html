@@ -59,6 +59,69 @@
   </div>
 </section>
 
+{% if ai_on %}
+<section class="card bg-base-100 shadow-sm">
+  <div class="card-body">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="card-title">Skills for your goal</h2>
+      {% if profile.details.goal().is_some() %}
+      <form method="post" action="/profiles/{{ profile.id }}/suggestion">
+        <button class="btn btn-secondary btn-sm" type="submit">
+          <span class="loading loading-spinner loading-xs hidden in-[.htmx-request]:inline-block"></span>
+          ✨ {% if suggestion.is_some() %}Suggest again{% else %}Suggest skills from my goal{% endif %}
+        </button>
+      </form>
+      {% endif %}
+    </div>
+    {% if profile.details.goal().is_none() %}
+    <p class="text-sm opacity-70">Add a goal (<a class="link" href="/profiles/{{ profile.id }}/edit">edit the profile</a>) and the agent suggests the skills it needs.</p>
+    {% else if suggestion.is_none() %}
+    <p class="text-sm opacity-70">The agent reads your goal and suggests skills for it. Nothing changes until you accept.</p>
+    {% endif %}
+    {% if let Some(error) = skills.errors.suggestion %}<div role="alert" class="alert alert-error alert-soft text-sm">{{ error }}</div>{% endif %}
+
+    {% if let Some(suggestion) = suggestion %}
+    <div class="space-y-3">
+      {% if let Some(model) = suggestion.model %}
+      <p class="text-sm"><span class="badge badge-secondary badge-sm">AI</span> Suggested by {{ model }}, checked against the skill list.</p>
+      {% endif %}
+      {% if let Some(reason) = suggestion.fallback %}
+      <p class="text-sm"><span class="badge badge-warning badge-sm">Fallback</span> Matched from the words of your goal, because {{ reason }}.</p>
+      {% endif %}
+      {% if suggestion.skills.is_empty() %}
+      <p class="text-sm opacity-70">{% if suggestion.model.is_some() %}Nothing new: the goal already lists the skills the AI suggested.{% else %}No skills to suggest. Add them by hand below, or change the goal and try again.{% endif %}</p>
+      {% endif %}
+      <ul>
+        {% for skill in suggestion.skills %}
+        <li class="flex items-center gap-2 border-b border-base-200 py-2 last:border-0">
+          <div class="min-w-0 flex-1">
+            <div class="truncate font-medium">{{ skill.name }}{% if skill.new %} <span class="badge badge-accent badge-xs">new skill</span>{% endif %}</div>
+            {% if !skill.family.is_empty() %}<div class="truncate text-xs opacity-60">{{ skill.family }}</div>{% endif %}
+          </div>
+          <span class="text-sm capitalize">{{ skill.level.as_str() }}</span>
+          <form method="post" action="/profiles/{{ profile.id }}/suggestion/{{ skill.position }}/delete">
+            <button class="btn btn-square btn-ghost btn-sm" type="submit" aria-label="Leave out {{ skill.name }}" title="Leave out">✕</button>
+          </form>
+        </li>
+        {% endfor %}
+      </ul>
+      {% for note in suggestion.notes %}<p class="text-xs opacity-60">{{ note }}</p>{% endfor %}
+      <div class="flex gap-2">
+        {% if !suggestion.skills.is_empty() %}
+        <form method="post" action="/profiles/{{ profile.id }}/suggestion/accept">
+          <button class="btn btn-primary btn-sm" type="submit">Add to the goal's skills</button>
+        </form>
+        {% endif %}
+        <form method="post" action="/profiles/{{ profile.id }}/suggestion/delete">
+          <button class="btn btn-ghost btn-sm" type="submit">Dismiss</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
 <datalist id="skill-choices">
   {% for choice in skills.choices %}
   <option value="{{ choice.name }}">{% if !choice.family.is_empty() %}{{ choice.family }} › {{ choice.name }}{% endif %}</option>

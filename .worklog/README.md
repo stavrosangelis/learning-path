@@ -139,5 +139,41 @@ git log --oneline -- .worklog/README.md
 - **Commits:**
 - **Looking back:**
 
+### D11. The agent suggests goal skills; a person accepts them
+
+- **When:** day 3
+- **Area:** agent feature
+- **Context:** The agent must change the experience and keep working when the LLM is slow, wrong or missing. The goal is free text; the gap analysis needs skills from the graph.
+- **Options considered:** the LLM writes the path itself; the LLM turns the goal into goal skills, added straight away; the same, shown as a suggestion to accept. For skills outside the graph: ignore them, or let the agent propose custom skills.
+- **Choice:** One button sends the goal text and the skill names to the LLM, which answers in JSON. Every name is checked against the graph, levels are parsed, and duplicates and extras are dropped; up to three new custom skills may be proposed, each under a valid parent. On a timeout, an HTTP error, unreadable output or no usable skill, a deterministic fallback matches skill names in the goal text. The result is saved as a suggestion that says whether it came from the AI or the fallback, and why; the user accepts it (or drops items, or dismisses it) before anything changes. The LLM sits behind a one-method trait, so the agent logic is tested without a network.
+- **Why:** The gap analysis and path stay deterministic and testable; the LLM only does what it is good at, reading intent. Validating against the graph means a wrong answer can't put unknown skills in a profile. Custom skills make "learn Rust" work although Rust isn't in the graph. Trade-off: one more click than adding straight away.
+- **Agent's role:** The agent proposed the design, the fallback and custom skills from the agent; I agreed to custom skills and chose a suggestion with an Accept button over adding straight away.
+- **Commits:**
+- **Looking back:**
+
+### D12. reqwest, toml and wiremock
+
+- **When:** day 3
+- **Area:** dependencies
+- **Context:** The agent calls an HTTP API, reads `llm.toml`, and must be tested against timeouts, server errors and bad answers.
+- **Options considered:** hyper directly or reqwest for HTTP; toml for the config; a hand-written fake server or wiremock for tests.
+- **Choice:** reqwest (JSON and rustls only, no default features), toml, and wiremock as a dev-dependency.
+- **Why:** reqwest is the standard async client and handles timeouts and TLS for hosted providers; hyper alone would mean more code. wiremock gives real HTTP failures (delays, status codes, bad bodies) in a few lines per test.
+- **Agent's role:** The agent proposed the three crates; I approved them.
+- **Commits:**
+- **Looking back:**
+
+### D13. Models listed from llm.toml; the choice kept in SQLite
+
+- **When:** day 3
+- **Area:** agent setup, storage
+- **Context:** With Ollama and LM Studio both running, the user wants to switch model in the UI, and to see no agent card when no model is set up.
+- **Options considered:** list the models each server reports; list only what `llm.toml` names. Keep the choice in memory, in SQLite, or by rewriting `llm.toml`.
+- **Choice:** A settings page lists the providers and models in `llm.toml`; the chosen provider's name is stored in SQLite, and `active` in `llm.toml` is the default. The agent card is hidden when no usable provider is configured; a configured server that is down still shows it, and suggestions fall back.
+- **Why:** `llm.toml` stays the one place that says what may be used, and the app never writes it (it may hold a key). A provider name is not a secret, so SQLite may keep it across restarts.
+- **Agent's role:** The agent proposed listing the servers' models; I kept the list to `llm.toml` and the preference in SQLite. I chose to hide the card only when nothing is configured, as the agent recommended.
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 

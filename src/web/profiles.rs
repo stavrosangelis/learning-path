@@ -5,13 +5,15 @@ use axum::routing::{get, post};
 use axum::{Form, Router};
 use serde::Deserialize;
 
+use super::agent::SuggestionView;
 use super::path::{ChangeView, PathView};
 use super::skills::{SkillErrors, SkillsView};
-use super::{AppError, render, unprocessable};
+use super::{AppError, AppState, render, unprocessable};
 use crate::domain::{Goal, Profile, ProfileDetails, ProfileId, UnknownVariant, analyse};
+use crate::llm::Provider;
 use crate::store::Store;
 
-pub(super) fn routes() -> Router<Store> {
+pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/", get(|| async { Redirect::to("/profiles") }))
         .route("/profiles", get(list).post(create))
@@ -34,6 +36,9 @@ struct ProfilePage {
     profile: Profile,
     skills: SkillsView,
     path: PathView,
+    /// A provider is configured; without one the agent card is hidden.
+    ai_on: bool,
+    suggestion: Option<SuggestionView>,
 }
 
 /// Creating a profile, or editing its details.
@@ -90,18 +95,25 @@ impl From<ProfileDetails> for ProfileForm {
 
 /// A saved profile's page. `errors` says which skills form was rejected, if any.
 pub(super) async fn profile_page(
-    store: &Store,
+    state: &AppState,
     id: ProfileId,
     errors: SkillErrors,
 ) -> Result<Html<String>, AppError> {
+    let store = &state.store;
     let profile = store.profile(id).await?;
     let graph = store.skill_graph().await?;
     let levels = store.levels(id).await?;
     let goal = store.goal_skills(id).await?;
     let removed = store.removed_skills(id).await?;
     let gaps = analyse(&graph, &levels, &goal, &removed)?;
+    let suggestion = store
+        .suggestion(id)
+        .await?
+        .map(|(suggestion, positions)| SuggestionView::new(&graph, suggestion, &positions));
     render(&ProfilePage {
         profile,
+        ai_on: matches!(state.llm().await?, Provider::Ready(_)),
+        suggestion,
         path: PathView::new(&graph, gaps, store.path(id).await?, &removed),
         skills: SkillsView::new(&graph, &levels, &goal, errors),
     })
@@ -125,8 +137,11 @@ async fn new_form() -> Result<Html<String>, AppError> {
     })
 }
 
-async fn show(State(store): State<Store>, Path(id): Path<i64>) -> Result<Html<String>, AppError> {
-    profile_page(&store, ProfileId::new(id), SkillErrors::default()).await
+async fn show(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+) -> Result<Html<String>, AppError> {
+    profile_page(&state, ProfileId::new(id), SkillErrors::default()).await
 }
 
 async fn edit_form(

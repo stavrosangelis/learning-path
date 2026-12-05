@@ -1,6 +1,6 @@
 # learning-path
 
-Build a learning path into an unfamiliar stack: record your skill profile and goal, see the gap against a skill graph, follow a path, track progress. An LLM turns free-text goals into skills and explains each step, and when it's unavailable a deterministic fallback takes over.
+Build a learning path into an unfamiliar stack: record your skill profile and goal, see the gap against a skill graph, follow a path, track progress. An LLM agent turns a free-text goal into skills to learn, checked against the skill graph; when the LLM is slow, wrong or unavailable, a deterministic fallback takes over, and the page says which one answered and why.
 
 **Stack:** Rust (axum, askama, htmx, SQLite), styled with Tailwind CSS and daisyUI.
 
@@ -18,6 +18,21 @@ Then open http://127.0.0.1:3000. The service listens on localhost only: there is
 |---|---|---|
 | `DATABASE_URL` | `sqlite://learning-path.db` | SQLite database; created on first run, with the skill graph loaded |
 | `PORT` | `3000` | Port to listen on |
+| `LLM_CONFIG` | `llm.toml` | LLM settings file (see below) |
+
+## The AI agent (optional)
+
+The app runs without any AI: suggestions then come from the fallback, which matches skill names in the goal's text. To use a local model, install [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai), pull a model (e.g. `ollama pull qwen3:14b`), then:
+
+```
+cp llm.example.toml llm.toml   # gitignored: keep it out of git
+```
+
+Edit the providers and models in `llm.toml` to match what your server has, and restart. The terminal says on start which model is used, or why the AI is off. `llm.example.toml` explains each setting and which models fit.
+
+**Settings** (in the top bar) lists the providers in `llm.toml` and lets you pick the model to use; the choice is kept in the database, and `active` in `llm.toml` is the default. Without a usable provider, the goal suggestions are hidden.
+
+On a profile with a goal, **Suggest skills from my goal** asks the agent. The suggestion is checked against the skill graph and shown with its source (the model, or the fallback and the reason); nothing changes until you add it to the goal's skills.
 
 ## Changing the styling
 
@@ -30,7 +45,7 @@ scripts/css.sh --watch  # while working, beside cargo run
 
 The script uses Tailwind's standalone CLI, so Node isn't needed. On first use it downloads the pinned version into `bin/` and checks it against the release's checksums (macOS and Linux).
 
-*More (LLM setup, tests) as the build progresses.*
+*More (tests) as the build progresses.*
 
 ## Challenge material
 

@@ -1,12 +1,14 @@
 # LLM configuration template.
 #
 # Copy to `llm.toml` (gitignored, local only) and edit. The app reads it on start
-# and lets you pick a provider. If no provider is reachable, the app still works:
-# it falls back to preset goal templates and deterministic paths.
+# (or the file named by the LLM_CONFIG environment variable). Without it, or if the
+# provider fails, the app still works: suggestions come from a deterministic
+# fallback that matches skill names in the goal's text.
 #
 # Never commit llm.toml. Never put a key in this example file.
 
-# Provider used by default; you can switch in the UI.
+# The default provider: one of the [providers.*] names below. The Settings page
+# lists every provider here and can pick another one.
 active = "ollama"
 
 # Seconds before an LLM call is abandoned and the fallback takes over.
@@ -15,10 +17,9 @@ timeout_secs = 45
 # ---------------------------------------------------------------------------
 # Choosing a model
 #
-# The agent asks the model for two things:
-#   1. Structured JSON: turning a free-text goal into skills from the graph.
-#   2. Short explanations: why each step matters and how to practise it.
-# So what matters most is reliable JSON and instruction following, then speed.
+# The agent asks the model for structured JSON: turning a free-text goal into
+# skills from the graph. So what matters most is reliable JSON and instruction
+# following, then speed.
 # General instruct models of about 14B parameters hit the sweet spot locally.
 #
 # Good fits:
@@ -51,6 +52,7 @@ kind = "openai-compatible"
 base_url = "http://localhost:1234/v1"
 model = "qwen/qwen3-14b"
 
+# Not supported yet: choosing it uses the fallback.
 [providers.anthropic]
 kind = "anthropic"
 base_url = "https://api.anthropic.com"

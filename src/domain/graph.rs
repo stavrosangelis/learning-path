@@ -153,7 +153,7 @@ impl SkillGraph {
 }
 
 /// Normalised form used for name uniqueness, lookup and sorting.
-pub(super) fn name_key(name: &str) -> String {
+pub(crate) fn name_key(name: &str) -> String {
     name.trim().to_lowercase()
 }
 

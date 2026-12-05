@@ -7,14 +7,14 @@ use axum::{Form, Router};
 use serde::Deserialize;
 
 use super::profiles::{profile_page, to_profile};
-use super::{AppError, unprocessable};
+use super::{AppError, AppState, unprocessable};
 use crate::domain::path::sort_by_family;
 use crate::domain::{
     GraphError, Level, ProfileId, Requirement, Skill, SkillGraph, SkillId, UnknownVariant,
 };
 use crate::store::{Store, StoreError};
 
-pub(super) fn routes() -> Router<Store> {
+pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/profiles/{id}/skills", post(set_level))
         .route("/profiles/{id}/skills/{skill}/delete", post(delete_level))
@@ -54,6 +54,8 @@ pub(super) struct SkillErrors {
     pub levels: Option<String>,
     pub goal: Option<String>,
     pub custom: Option<String>,
+    /// A failed suggest or accept.
+    pub suggestion: Option<String>,
 }
 
 impl SkillsView {
@@ -140,10 +142,11 @@ fn find<'g>(graph: &'g SkillGraph, name: &str) -> Result<&'g Skill, String> {
 }
 
 async fn set_level(
-    State(store): State<Store>,
+    State(state): State<AppState>,
     Path(id): Path<i64>,
     Form(form): Form<SkillForm>,
 ) -> Result<Response, AppError> {
+    let store = &state.store;
     let id = ProfileId::new(id);
     match form.requirement(&store.skill_graph().await?) {
         Ok(req) => {
@@ -155,7 +158,7 @@ async fn set_level(
                 levels: Some(error),
                 ..SkillErrors::default()
             };
-            rejected(&store, id, errors).await
+            rejected(&state, id, errors).await
         }
     }
 }
@@ -170,10 +173,11 @@ async fn delete_level(
 }
 
 async fn set_goal_skill(
-    State(store): State<Store>,
+    State(state): State<AppState>,
     Path(id): Path<i64>,
     Form(form): Form<SkillForm>,
 ) -> Result<Response, AppError> {
+    let store = &state.store;
     let id = ProfileId::new(id);
     match form.requirement(&store.skill_graph().await?) {
         Ok(req) => {
@@ -185,7 +189,7 @@ async fn set_goal_skill(
                 goal: Some(error),
                 ..SkillErrors::default()
             };
-            rejected(&store, id, errors).await
+            rejected(&state, id, errors).await
         }
     }
 }
@@ -202,10 +206,11 @@ async fn delete_goal_skill(
 /// Custom skills are shared by all profiles; the form sits on the profile page
 /// because that is where a missing skill is noticed.
 async fn add_custom_skill(
-    State(store): State<Store>,
+    State(state): State<AppState>,
     Path(id): Path<i64>,
     Form(form): Form<CustomSkillForm>,
 ) -> Result<Response, AppError> {
+    let store = &state.store;
     let id = ProfileId::new(id);
     // The skill is shared, so don't add it through a profile that doesn't exist.
     store.profile(id).await?;
@@ -223,7 +228,7 @@ async fn add_custom_skill(
         custom: Some(error),
         ..SkillErrors::default()
     };
-    rejected(&store, id, errors).await
+    rejected(&state, id, errors).await
 }
 
 /// Validates the new skill and returns its parent's ID.
@@ -247,8 +252,12 @@ fn custom_parent(graph: &SkillGraph, form: &CustomSkillForm) -> Result<Option<Sk
 }
 
 /// The profile page again, with the reason next to the form that failed.
-async fn rejected(store: &Store, id: ProfileId, errors: SkillErrors) -> Result<Response, AppError> {
-    Ok(unprocessable(profile_page(store, id, errors).await?))
+pub(super) async fn rejected(
+    state: &AppState,
+    id: ProfileId,
+    errors: SkillErrors,
+) -> Result<Response, AppError> {
+    Ok(unprocessable(profile_page(state, id, errors).await?))
 }
 
 fn duplicate(name: &str) -> String {

@@ -1,28 +1,66 @@
 //! HTTP: routes, handlers and the app error type. Pages are askama templates in `templates/`.
 
+mod agent;
 mod error;
 mod path;
 mod profiles;
+mod settings;
 mod skills;
 
 use askama::Template;
 use axum::Router;
+use axum::extract::FromRef;
 use axum::http::{StatusCode, Uri};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use tower_http::services::ServeDir;
 
 pub use error::AppError;
 
+use std::sync::Arc;
+
+use crate::llm::{Provider, Providers};
 use crate::store::Store;
 
-pub fn router(store: Store) -> Router {
+/// What handlers share. Handlers take the part they need, e.g. `State<Store>`.
+#[derive(Debug, Clone)]
+struct AppState {
+    store: Store,
+    providers: Arc<Providers>,
+}
+
+impl AppState {
+    /// The provider the agent uses now: the one picked in settings, or llm.toml's default.
+    async fn llm(&self) -> Result<Provider, AppError> {
+        let chosen = self.store.chosen_provider().await?;
+        Ok(self.providers.select(chosen.as_deref()))
+    }
+}
+
+impl FromRef<AppState> for Store {
+    fn from_ref(state: &AppState) -> Self {
+        state.store.clone()
+    }
+}
+
+impl FromRef<AppState> for Arc<Providers> {
+    fn from_ref(state: &AppState) -> Self {
+        state.providers.clone()
+    }
+}
+
+pub fn router(store: Store, providers: Providers) -> Router {
     Router::new()
         .merge(profiles::routes())
         .merge(skills::routes())
         .merge(path::routes())
+        .merge(agent::routes())
+        .merge(settings::routes())
         .nest_service("/static", ServeDir::new("static"))
         .fallback(trailing_slash)
-        .with_state(store)
+        .with_state(AppState {
+            store,
+            providers: Arc::new(providers),
+        })
 }
 
 fn render(page: &impl Template) -> Result<Html<String>, AppError> {
@@ -58,6 +96,7 @@ pub(crate) mod test_support {
     use axum::http::{Request, StatusCode, header};
     use tower::ServiceExt;
 
+    use crate::llm::Providers;
     use crate::store::Store;
 
     pub struct Reply {
@@ -66,10 +105,18 @@ pub(crate) mod test_support {
         pub body: String,
     }
 
-    /// The whole app on an in-memory database with the real skill graph.
+    /// The whole app on an in-memory database with the real skill graph, and
+    /// no LLM: as if llm.toml were missing.
     pub async fn app() -> (Router, Store) {
+        app_with(Providers::load(std::path::Path::new(
+            "/nonexistent/llm.toml",
+        )))
+        .await
+    }
+
+    pub async fn app_with(providers: Providers) -> (Router, Store) {
         let store = crate::store::test_support::seeded().await;
-        (super::router(store.clone()), store)
+        (super::router(store.clone(), providers), store)
     }
 
     pub async fn send(app: &Router, request: Request<Body>) -> Reply {

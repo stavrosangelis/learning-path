@@ -162,17 +162,7 @@ impl Store {
         name: &str,
         parent: Option<SkillId>,
     ) -> Result<SkillId, StoreError> {
-        let id = sqlx::query_scalar(
-            "INSERT INTO skills (id, name, parent_id)
-             SELECT max(coalesce(max(id), 0) + 1, ?), ?, ? FROM skills
-             RETURNING id",
-        )
-        .bind(SkillId::FIRST_CUSTOM.get())
-        .bind(name.trim())
-        .bind(parent.map(SkillId::get))
-        .fetch_one(&self.pool)
-        .await?;
-        Ok(SkillId::new(id))
+        insert_custom_skill(&mut *self.pool.acquire().await?, name, parent).await
     }
 
     /// Every stored skill, as a graph for the domain logic.
@@ -191,6 +181,26 @@ impl Store {
             .collect();
         Ok(SkillGraph::new(skills)?)
     }
+}
+
+/// See [`Store::add_custom_skill`]; this one runs on a given connection, so a
+/// transaction can add skills too.
+pub(super) async fn insert_custom_skill(
+    conn: &mut sqlx::SqliteConnection,
+    name: &str,
+    parent: Option<SkillId>,
+) -> Result<SkillId, StoreError> {
+    let id = sqlx::query_scalar(
+        "INSERT INTO skills (id, name, parent_id)
+         SELECT max(coalesce(max(id), 0) + 1, ?), ?, ? FROM skills
+         RETURNING id",
+    )
+    .bind(SkillId::FIRST_CUSTOM.get())
+    .bind(name.trim())
+    .bind(parent.map(SkillId::get))
+    .fetch_one(conn)
+    .await?;
+    Ok(SkillId::new(id))
 }
 
 #[cfg(test)]

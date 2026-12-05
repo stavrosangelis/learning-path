@@ -29,11 +29,11 @@ CLAUDE.md, hooks (format on edit, commit gate), CI, lint rules, pinned toolchain
 ### 4. Progress check ✅
 Step status, what comes next, replanning when the goal or profile changes, and a diff showing what changed. Invariant: done steps survive a replan. The path is saved; a fresh plan is compared with it on each load, the changes are shown as a preview and applied with one click (D10). Marking a step done raises the level to the step's level; undo restores it.
 
-### 5. Agent feature ⏳
-LLM behind a trait; OpenAI-compatible client (Ollama, LM Studio); free-text goal → skills from the graph; timeout, output validated against the graph, deterministic fallback. The UI shows whether a result came from the AI or the fallback, and why. `wiremock` tests: timeout, 5xx, 429, malformed JSON, unknown skill IDs, empty answer.
+### 5. Agent feature ✅
+LLM behind a trait; OpenAI-compatible client (Ollama, LM Studio); free-text goal → skills from the graph (and up to three new custom skills), shown as a suggestion to accept (D11); timeout, output validated against the graph, deterministic fallback. The UI shows whether a result came from the AI or the fallback, and why. `wiremock` tests: timeout, 5xx, 429, malformed JSON, unknown skill IDs, empty answer.
 
-### 6. Provider picker ⏳
-Read providers from `llm.toml`; switch provider in the UI.
+### 6. Provider picker ✅
+Read providers from `llm.toml`; pick one on a settings page, the choice kept in SQLite (D13). The agent card is hidden when no provider is configured.
 
 ### 7. Finish ⏳
 Preset goals (fallback when no LLM), demo seed data, extensions (first: edit and remove custom skills on a `/skills` page; rename and reparent with the existing checks; removing a skill used by profiles asks once, then removes it everywhere in one transaction; a skill with children can't be removed), README (stack, how to run), cleaned session logs, demo video (≤ 3 min, all five capabilities).

@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+<section class="card bg-base-100 shadow-sm">
+  <div class="card-body space-y-3">
+    <h1 class="card-title text-2xl">AI model</h1>
+    <p class="text-sm opacity-70">The model the agent uses to suggest skills for a goal. The list comes from <code>llm.toml</code>; edit it and restart to add one.</p>
+    {% if let Some(problem) = problem %}
+    <div role="alert" class="alert alert-warning alert-soft text-sm">The AI is off: {{ problem }}. Goal suggestions are hidden until a provider is set up; see the README.</div>
+    {% else %}
+    {% if let Some(error) = error %}<div role="alert" class="alert alert-error alert-soft text-sm">{{ error }}</div>{% endif %}
+    <form method="post" action="/settings" class="space-y-2">
+      {% for provider in providers %}
+      <label class="flex items-center gap-3 rounded-box border border-base-300 p-3 {% if !provider.supported %}opacity-50{% endif %}">
+        <input class="radio radio-primary radio-sm" type="radio" name="provider" value="{{ provider.name }}" {% if provider.selected %}checked{% endif %} {% if !provider.supported %}disabled{% endif %}>
+        <span class="flex-1">
+          <span class="font-medium">{{ provider.model }}</span>
+          <span class="block text-xs opacity-60">{{ provider.name }}{% if !provider.supported %} · not supported yet{% endif %}</span>
+        </span>
+      </label>
+      {% endfor %}
+      <button class="btn btn-primary btn-sm" type="submit">Use this model</button>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
