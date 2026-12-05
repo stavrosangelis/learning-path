@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+
+{% block title %}{% if id.is_some() %}Edit profile{% else %}New profile{% endif %}{% endblock %}
+
+{% block content %}
+<h1>{% if id.is_some() %}{{ form.name }}{% else %}New profile{% endif %}</h1>
+
+{% if let Some(error) = error %}<p class="error" role="alert">{{ error }}</p>{% endif %}
+
+<form method="post" action="{% if let Some(id) = id %}/profiles/{{ id }}{% else %}/profiles{% endif %}">
+  <label>Name
+    <input name="name" value="{{ form.name }}" required maxlength="100">
+  </label>
+  <label>Years of experience
+    <input name="experience_years" type="number" min="0" max="70" value="{{ form.experience_years }}" required>
+  </label>
+  <fieldset>
+    <legend>Goal (optional)</legend>
+    <label>Kind
+      <select name="goal_kind">
+        <option value="">No goal yet</option>
+        <option value="role" {% if form.goal_kind == "role" %}selected{% endif %}>A role</option>
+        <option value="project" {% if form.goal_kind == "project" %}selected{% endif %}>A project</option>
+        <option value="stack" {% if form.goal_kind == "stack" %}selected{% endif %}>A new stack</option>
+      </select>
+    </label>
+    <label>In your own words
+      <input name="goal" value="{{ form.goal }}" maxlength="500" placeholder="e.g. backend developer in Rust">
+    </label>
+  </fieldset>
+  <button type="submit">Save</button>
+</form>
+
+{% if let Some(id) = id %}
+<form method="post" action="/profiles/{{ id }}/delete" onsubmit="return confirm('Delete this profile and all its skills?')">
+  <button type="submit" class="danger">Delete profile</button>
+</form>
+{% endif %}
+{% endblock %}

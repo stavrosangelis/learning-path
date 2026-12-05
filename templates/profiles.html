@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Profiles</h1>
+{% if profiles.is_empty() %}
+<p>No profiles yet.</p>
+{% else %}
+<ul class="profiles">
+  {% for profile in profiles %}
+  <li>
+    <a href="/profiles/{{ profile.id }}">{{ profile.details.name() }}</a>
+    <span class="muted">
+      {{ profile.details.experience_years() }} years
+      {% if let Some(goal) = profile.details.goal() %} · {{ goal.text() }}{% endif %}
+    </span>
+  </li>
+  {% endfor %}
+</ul>
+{% endif %}
+<p><a class="button" href="/profiles/new">New profile</a></p>
+{% endblock %}

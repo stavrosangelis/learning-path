@@ -12,7 +12,14 @@ Requirements: [rustup](https://rustup.rs). The toolchain version is pinned in `r
 cargo run
 ```
 
-*More (LLM setup, the web UI, tests) as the build progresses.*
+Then open http://127.0.0.1:3000. The service listens on localhost only: there is no login yet.
+
+| Environment variable | Default | Meaning |
+|---|---|---|
+| `DATABASE_URL` | `sqlite://learning-path.db` | SQLite database; created on first run, with the skill graph loaded |
+| `PORT` | `3000` | Port to listen on |
+
+*More (LLM setup, tests) as the build progresses.*
 
 ## Challenge material
 

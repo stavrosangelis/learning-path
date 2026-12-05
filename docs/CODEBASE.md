@@ -28,11 +28,14 @@ src/
     mod.rs            ✅ Store (connect, in-memory for tests), StoreError
     profiles.rs       ✅ create, read, list, update, delete profiles
     skills.rs         ✅ seeding, custom skills, loading the graph; levels, goal and removed skills
-  web/                ⏳ HTTP routes and the app error type
+  web/                ✅ HTTP: routes, handlers, the app error type
+    mod.rs            ✅ router (all routes + /static), render helper
+    error.rs          ✅ AppError → HTTP response (404, 500; details logged, not shown)
+    profiles.rs       ✅ profile list, create, edit, delete; form validation
   llm/                ⏳ LLM trait, Ollama/LM Studio client, output validation, fallback
 migrations/           ✅ database schema as numbered .sql files (never edit one that has run)
-templates/            ⏳ HTML pages (askama, Jinja-like syntax)
-static/               ⏳ CSS and the htmx script
+templates/            ✅ HTML pages (askama, Jinja-like syntax); base.html is the layout
+static/               ✅ CSS (htmx script comes with the first htmx feature)
 tests/                ⏳ HTTP tests: whole app against in-memory SQLite
 data/skills.json      ✅ the skill taxonomy (id, name, parent_id; max depth 2); seeds the skills table at startup
 llm.example.toml      ✅ LLM settings template; copy to llm.toml (gitignored)

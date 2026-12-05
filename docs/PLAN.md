@@ -22,7 +22,7 @@ CLAUDE.md, hooks (format on edit, commit gate), CI, lint rules, pinned toolchain
 
 ### 3. Storage and the first pages
 - **3a. Storage** ✅: sqlx + SQLite (D5), `migrations/0001_init.sql`, `src/store/`: all skills in one table seeded from `skills.json` (D7); profiles (create, read, list, update, delete), levels, goal skills, removed skills, custom skills. Several profiles, no login (D6).
-- **3b. Server and profile pages** ⏳: `main.rs` wiring (including seeding skills at startup), app error type, layout, profile list and edit pages (axum, askama, htmx). HTTP tests against in-memory SQLite.
+- **3b. Server and profile pages** ✅: `main.rs` wiring (including seeding skills at startup), app error type, layout, profile list and edit pages (axum, askama, htmx). HTTP tests against in-memory SQLite.
 - **3c. Gap and path pages** ⏳: show the gap and the path; add and remove skills with htmx.
 
 ### 4. Progress check ⏳
