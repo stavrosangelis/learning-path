@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+
+{% block title %}Custom skills{% endblock %}
+
+{% block content %}
+<datalist id="skill-choices">
+  {% for choice in choices %}
+  <option value="{{ choice.name }}">{% if !choice.family.is_empty() %}{{ choice.family }} › {{ choice.name }}{% endif %}</option>
+  {% endfor %}
+</datalist>
+
+<section class="card bg-base-100 shadow-sm">
+  <div class="card-body space-y-3">
+    <h1 class="card-title text-2xl">Custom skills</h1>
+    <p class="text-sm opacity-70">Skills added by you or the AI, shared by every profile. Add one, rename it, move it under another skill, or remove it. Skills from the built-in list can't be changed.</p>
+    {% if let Some(error) = add_error %}<div role="alert" class="alert alert-error alert-soft text-sm">{{ error }}</div>{% endif %}
+    <form method="post" action="/skills" class="join w-full">
+      <input class="input input-sm join-item flex-1" name="name" value="{{ new_name }}" required maxlength="100" placeholder="New skill" aria-label="New skill">
+      <input class="input input-sm join-item flex-1" name="parent" value="{{ new_parent }}" list="skill-choices" placeholder="Parent (optional)" aria-label="Parent of the new skill">
+      <button class="btn btn-primary btn-sm join-item" type="submit">Add</button>
+    </form>
+    {% if rows.is_empty() %}
+    <p class="text-sm opacity-70">No custom skills yet.</p>
+    {% else %}
+    <ul class="divide-y divide-base-300">
+      {% for row in rows %}
+      <li class="space-y-2 py-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <form method="post" action="/skills/{{ row.skill.id }}" class="join flex-1">
+            <input class="input input-sm join-item flex-1" name="name" value="{{ row.skill.name }}" required maxlength="100" aria-label="Name of {{ row.skill.name }}">
+            <input class="input input-sm join-item flex-1" name="parent" value="{{ row.parent }}" list="skill-choices" placeholder="No parent" aria-label="Parent of {{ row.skill.name }}">
+            <button class="btn btn-primary btn-sm join-item" type="submit">Save</button>
+          </form>
+          <form method="post" action="/skills/{{ row.skill.id }}/delete">
+            <button class="btn btn-ghost btn-sm" type="submit" aria-label="Remove {{ row.skill.name }}">Remove</button>
+          </form>
+        </div>
+        {% if let Some(error) = row.error %}<div role="alert" class="alert alert-error alert-soft text-sm">{{ error }}</div>{% endif %}
+        {% if let Some(users) = row.confirm %}
+        <div role="alert" class="alert alert-warning alert-soft text-sm">
+          <span class="flex-1">“{{ row.skill.name }}” is in use (profiles: {{ users }}). Removing it also takes it out of their skills, goal and learning path.</span>
+          <form method="post" action="/skills/{{ row.skill.id }}/delete">
+            <input type="hidden" name="confirm" value="true">
+            <button class="btn btn-error btn-sm" type="submit">Remove everywhere</button>
+          </form>
+          <a class="btn btn-ghost btn-sm" href="/skills">Keep it</a>
+        </div>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

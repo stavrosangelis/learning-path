@@ -27,7 +27,7 @@ src/
   store/              ✅ SQLite via sqlx; migrations run on connect
     mod.rs            ✅ Store (connect, in-memory for tests), StoreError
     profiles.rs       ✅ create, read, list, update, delete profiles
-    skills.rs         ✅ seeding, custom skills, loading the graph; levels, goal and removed skills
+    skills.rs         ✅ seeding, custom skills (add, edit, remove everywhere), loading the graph; levels, goal and removed skills
     path.rs           ✅ the saved path; marking a step done or undoing it, with the level
     suggestions.rs    ✅ the agent's open suggestion; accepting it (new skills + goal skills)
     settings.rs       ✅ app settings: the LLM provider picked on the settings page
@@ -36,6 +36,7 @@ src/
     error.rs          ✅ AppError → HTTP response (404, 500; details logged, not shown)
     profiles.rs       ✅ profile list, create, edit, delete; the profile page; form validation
     skills.rs         ✅ skill levels, goal skills and custom skills on the profile page
+    custom_skills.rs  ✅ /skills page: add, rename, move and remove custom skills
     path.rs           ✅ learning path card: saved steps, changes preview and apply, done/undo, remove/restore
     agent.rs          ✅ suggest, accept, dismiss; the suggestion on the profile page
     settings.rs       ✅ settings page: pick the LLM provider from llm.toml

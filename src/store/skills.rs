@@ -165,6 +165,85 @@ impl Store {
         insert_custom_skill(&mut *self.pool.acquire().await?, name, parent).await
     }
 
+    /// Renames or moves a custom skill; a pending suggestion that plans a new
+    /// skill under it follows the new name. Run [`SkillGraph::check_edit`] first.
+    pub async fn edit_custom_skill(
+        &self,
+        id: SkillId,
+        name: &str,
+        parent: Option<SkillId>,
+    ) -> Result<(), StoreError> {
+        let mut tx = self.pool.begin().await?;
+        let old: String = sqlx::query_scalar("SELECT name FROM skills WHERE id = ? AND id >= ?")
+            .bind(id.get())
+            .bind(SkillId::FIRST_CUSTOM.get())
+            .fetch_one(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE skills SET name = ?, parent_id = ? WHERE id = ?")
+            .bind(name.trim())
+            .bind(parent.map(SkillId::get))
+            .bind(id.get())
+            .execute(&mut *tx)
+            .await?;
+        sqlx::query("UPDATE suggested_skills SET new_parent = ? WHERE new_parent = ?")
+            .bind(name.trim())
+            .bind(old)
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// How many profiles refer to the skill: in their levels, goal, path,
+    /// left-out skills or pending suggestion.
+    pub async fn skill_users(&self, id: SkillId) -> Result<u32, StoreError> {
+        Ok(sqlx::query_scalar(
+            "SELECT count(DISTINCT profile_id) FROM (
+                 SELECT profile_id FROM profile_skills WHERE skill_id = ?1
+                 UNION ALL SELECT profile_id FROM goal_skills WHERE skill_id = ?1
+                 UNION ALL SELECT profile_id FROM removed_skills WHERE skill_id = ?1
+                 UNION ALL SELECT profile_id FROM path_steps WHERE ?1 IN (skill_id, needed_for)
+                 UNION ALL SELECT profile_id FROM suggested_skills WHERE skill_id = ?1
+                     OR new_parent = (SELECT name FROM skills WHERE id = ?1)
+             )",
+        )
+        .bind(id.get())
+        .fetch_one(&self.pool)
+        .await?)
+    }
+
+    /// Removes a custom skill and, in the same transaction, every profile's
+    /// references to it ([`Store::skill_users`]); a pending suggestion that
+    /// names it is dropped whole. `NotFound` for a taxonomy or unknown skill;
+    /// a skill with children is refused by its foreign key, so check first.
+    pub async fn delete_custom_skill(&self, id: SkillId) -> Result<(), StoreError> {
+        let mut tx = self.pool.begin().await?;
+        let name: String = sqlx::query_scalar("SELECT name FROM skills WHERE id = ? AND id >= ?")
+            .bind(id.get())
+            .bind(SkillId::FIRST_CUSTOM.get())
+            .fetch_one(&mut *tx)
+            .await?;
+        sqlx::query(
+            "DELETE FROM suggestions WHERE profile_id IN (
+                 SELECT profile_id FROM suggested_skills WHERE skill_id = ? OR new_parent = ?)",
+        )
+        .bind(id.get())
+        .bind(&name)
+        .execute(&mut *tx)
+        .await?;
+        for sql in [
+            "DELETE FROM profile_skills WHERE skill_id = ?1",
+            "DELETE FROM goal_skills WHERE skill_id = ?1",
+            "DELETE FROM removed_skills WHERE skill_id = ?1",
+            "DELETE FROM path_steps WHERE ?1 IN (skill_id, needed_for)",
+            "DELETE FROM skills WHERE id = ?1",
+        ] {
+            sqlx::query(sql).bind(id.get()).execute(&mut *tx).await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
     /// Every stored skill, as a graph for the domain logic.
     pub async fn skill_graph(&self) -> Result<SkillGraph, StoreError> {
         let rows: Vec<(u32, String, Option<u32>)> =
@@ -206,7 +285,8 @@ pub(super) async fn insert_custom_skill(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::ProfileDetails;
+    use crate::agent::{Source, Suggested, Suggestion};
+    use crate::domain::{ProfileDetails, Reason, Step, StepStatus};
     use crate::store::test_support::seeded;
 
     const JS: SkillId = SkillId::new(7);
@@ -264,6 +344,123 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, StoreError::NotFound));
+    }
+
+    fn new_under(parent: &str) -> Suggestion {
+        Suggestion {
+            source: Source::Ai { model: "m".into() },
+            skills: vec![Suggested::New {
+                name: "Tokio".into(),
+                parent: Some(parent.into()),
+                level: Level::Beginner,
+            }],
+            notes: Vec::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn editing_renames_and_moves_and_a_pending_suggestion_follows() {
+        let (store, id) = with_profile().await;
+        let rust = store.add_custom_skill("Rust", None).await.unwrap();
+        store.save_suggestion(id, &new_under("Rust")).await.unwrap();
+
+        store
+            .edit_custom_skill(rust, " Rust lang ", Some(JS))
+            .await
+            .unwrap();
+        let graph = store.skill_graph().await.unwrap();
+        let skill = graph.get(rust).unwrap();
+        assert_eq!((skill.name.as_str(), skill.parent), ("Rust lang", Some(JS)));
+        let (pending, _) = store.suggestion(id).await.unwrap().unwrap();
+        assert_eq!(pending, new_under("Rust lang"));
+    }
+
+    #[tokio::test]
+    async fn editing_refuses_taxonomy_unknown_and_taken_names() {
+        let store = seeded().await;
+        let rust = store.add_custom_skill("Rust", None).await.unwrap();
+        for id in [JS, SkillId::new(424_242)] {
+            assert!(matches!(
+                store.edit_custom_skill(id, "X", None).await,
+                Err(StoreError::NotFound)
+            ));
+        }
+        assert!(matches!(
+            store.edit_custom_skill(rust, "javascript", None).await,
+            Err(StoreError::Duplicate)
+        ));
+        assert_eq!(
+            store.skill_graph().await.unwrap().get(JS).unwrap().name,
+            "JavaScript"
+        );
+    }
+
+    #[tokio::test]
+    async fn removing_a_skill_takes_it_out_of_every_profile_at_once() {
+        let (store, ada) = with_profile().await;
+        let details = ProfileDetails::new("Bo", 2, None).unwrap();
+        let bo = store.create_profile(&details).await.unwrap();
+        let rust = store.add_custom_skill("Rust", None).await.unwrap();
+        let need = |skill| Requirement {
+            skill,
+            level: Level::Advanced,
+        };
+        // Ada: level, goal and a path step that it pulls in; Bo: left out and
+        // a suggestion planning a skill under it.
+        store.set_level(ada, rust, Level::Beginner).await.unwrap();
+        store.set_level(ada, JS, Level::Beginner).await.unwrap();
+        store.set_goal_skill(ada, need(rust)).await.unwrap();
+        store.set_goal_skill(ada, need(TS)).await.unwrap();
+        let step = |skill, reason| Step {
+            skill,
+            have: Level::Beginner,
+            need: Level::Advanced,
+            reason,
+            status: StepStatus::Todo,
+        };
+        store
+            .save_path(
+                ada,
+                &[
+                    step(JS, Reason::PrerequisiteOf(rust)),
+                    step(rust, Reason::Goal),
+                    step(TS, Reason::Goal),
+                ],
+            )
+            .await
+            .unwrap();
+        store.remove_skill(bo, rust).await.unwrap();
+        store.save_suggestion(bo, &new_under("Rust")).await.unwrap();
+        assert_eq!(store.skill_users(rust).await.unwrap(), 2);
+        assert_eq!(store.skill_users(TS).await.unwrap(), 1);
+
+        store.delete_custom_skill(rust).await.unwrap();
+        assert!(store.skill_graph().await.unwrap().get(rust).is_none());
+        assert_eq!(
+            store.levels(ada).await.unwrap(),
+            BTreeMap::from([(JS, Level::Beginner)])
+        );
+        assert_eq!(store.goal_skills(ada).await.unwrap(), [need(TS)]);
+        assert_eq!(store.path(ada).await.unwrap(), [step(TS, Reason::Goal)]);
+        assert!(store.removed_skills(bo).await.unwrap().is_empty());
+        assert_eq!(store.suggestion(bo).await.unwrap(), None);
+        assert_eq!(store.skill_users(rust).await.unwrap(), 0);
+    }
+
+    #[tokio::test]
+    async fn removing_refuses_taxonomy_skills_and_parents_and_changes_nothing() {
+        let (store, id) = with_profile().await;
+        let rust = store.add_custom_skill("Rust", None).await.unwrap();
+        store.add_custom_skill("Axum", Some(rust)).await.unwrap();
+        store.set_level(id, rust, Level::Beginner).await.unwrap();
+        assert!(matches!(
+            store.delete_custom_skill(JS).await,
+            Err(StoreError::NotFound)
+        ));
+        // The children's foreign key stops it, and the transaction rolls back.
+        assert!(store.delete_custom_skill(rust).await.is_err());
+        assert!(store.skill_graph().await.unwrap().get(rust).is_some());
+        assert_eq!(store.levels(id).await.unwrap().len(), 1);
     }
 
     #[tokio::test]

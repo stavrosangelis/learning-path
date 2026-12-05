@@ -1,6 +1,7 @@
 //! HTTP: routes, handlers and the app error type. Pages are askama templates in `templates/`.
 
 mod agent;
+mod custom_skills;
 mod error;
 mod path;
 mod profiles;
@@ -52,6 +53,7 @@ pub fn router(store: Store, providers: Providers) -> Router {
     Router::new()
         .merge(profiles::routes())
         .merge(skills::routes())
+        .merge(custom_skills::routes())
         .merge(path::routes())
         .merge(agent::routes())
         .merge(settings::routes())

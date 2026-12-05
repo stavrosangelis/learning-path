@@ -113,6 +113,36 @@ impl SkillGraph {
         Ok(())
     }
 
+    /// Checks renaming or moving a custom skill, by building the graph it would
+    /// make: the name must be free, the parent must exist, and the skill and
+    /// its children must still fit within [`MAX_DEPTH`] (a skill can't go
+    /// under itself or its own child).
+    pub fn check_edit(
+        &self,
+        id: SkillId,
+        name: &str,
+        parent: Option<SkillId>,
+    ) -> Result<(), GraphError> {
+        if !id.is_custom() || self.get(id).is_none() {
+            return Err(GraphError::UnknownSkill(id));
+        }
+        let edited = self
+            .skills()
+            .map(|skill| {
+                if skill.id == id {
+                    Skill {
+                        id,
+                        name: name.to_owned(),
+                        parent,
+                    }
+                } else {
+                    skill.clone()
+                }
+            })
+            .collect();
+        Self::new(edited).map(drop)
+    }
+
     /// The only way a skill enters the graph, so IDs and names stay unique.
     fn insert(&mut self, skill: Skill) -> Result<(), GraphError> {
         if self.skills.contains_key(&skill.id) {
@@ -338,6 +368,74 @@ mod tests {
             .check_custom("Rust", Some(SkillId::new(999)))
             .unwrap_err();
         assert!(matches!(err, GraphError::UnknownParent(_)));
+    }
+
+    /// `small_graph` plus custom Rust → Axum.
+    fn with_custom() -> SkillGraph {
+        let mut skills: Vec<_> = small_graph().skills().cloned().collect();
+        skills.push(skill(100_000, "Rust", None));
+        skills.push(skill(100_001, "Axum", Some(100_000)));
+        SkillGraph::new(skills).unwrap()
+    }
+
+    #[test]
+    fn check_edit_allows_a_new_name_its_own_name_in_other_case_and_a_move() {
+        let graph = with_custom();
+        let axum = SkillId::new(100_001);
+        let rust = Some(SkillId::new(100_000));
+        assert!(graph.check_edit(axum, "AXUM", rust).is_ok());
+        assert!(graph.check_edit(axum, "Axum web", None).is_ok());
+        // Under Node.js it is third-level, which is allowed.
+        assert!(
+            graph
+                .check_edit(axum, "Axum", Some(SkillId::new(33)))
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn check_edit_rejects_a_taken_name_or_unknown_parent() {
+        let graph = with_custom();
+        let axum = SkillId::new(100_001);
+        assert!(matches!(
+            graph.check_edit(axum, "typescript", None),
+            Err(GraphError::DuplicateName(_))
+        ));
+        assert!(matches!(
+            graph.check_edit(axum, " ", None),
+            Err(GraphError::EmptyName)
+        ));
+        assert!(matches!(
+            graph.check_edit(axum, "Axum", Some(SkillId::new(999))),
+            Err(GraphError::UnknownParent(_))
+        ));
+    }
+
+    #[test]
+    fn check_edit_rejects_cycles_and_nesting_too_deep() {
+        let graph = with_custom();
+        let rust = SkillId::new(100_000);
+        for parent in [rust, SkillId::new(100_001), SkillId::new(33)] {
+            // Under itself, under its child, or with Axum ending up fourth-level.
+            assert!(
+                matches!(
+                    graph.check_edit(rust, "Rust", Some(parent)),
+                    Err(GraphError::TooDeep(_))
+                ),
+                "{parent}"
+            );
+        }
+    }
+
+    #[test]
+    fn check_edit_rejects_taxonomy_and_unknown_skills() {
+        let graph = with_custom();
+        for id in [7, 100_009] {
+            assert!(matches!(
+                graph.check_edit(SkillId::new(id), "X", None),
+                Err(GraphError::UnknownSkill(_))
+            ));
+        }
     }
 
     #[test]

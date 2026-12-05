@@ -36,7 +36,7 @@ LLM behind a trait; OpenAI-compatible client (Ollama, LM Studio); free-text goal
 Read providers from `llm.toml`; pick one on a settings page, the choice kept in SQLite (D13). The agent card is hidden when no provider is configured.
 
 ### 7. Finish ⏳
-Preset goals (fallback when no LLM), demo seed data, extensions (first: edit and remove custom skills on a `/skills` page; rename and reparent with the existing checks; removing a skill used by profiles asks once, then removes it everywhere in one transaction; a skill with children can't be removed), README (stack, how to run), cleaned session logs, demo video (≤ 3 min, all five capabilities).
+Preset goals (fallback when no LLM), demo seed data, extensions (first, ✅ done: add, edit and remove custom skills on a `/skills` page; rename and reparent with the existing checks; removing a skill used by profiles asks once, then removes it everywhere in one transaction; a skill with children can't be removed), README (stack, how to run), cleaned session logs, demo video (≤ 3 min, all five capabilities).
 
 ## Settled
 

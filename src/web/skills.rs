@@ -76,18 +76,25 @@ impl SkillsView {
             sort_by_family(graph, &mut rows, |row| row.skill.id);
             rows
         };
-        let mut choices: Vec<_> = graph
-            .skills()
-            .map(|skill| SkillName::new(graph, skill.id))
-            .collect();
-        sort_by_family(graph, &mut choices, |skill| skill.id);
         Self {
-            choices,
+            choices: choices(graph, graph.skills()),
             levels: rows(levels.iter().map(|(&id, &level)| (id, level)).collect()),
             goal: rows(goal.iter().map(|req| (req.skill, req.level)).collect()),
             errors,
         }
     }
+}
+
+/// `skills` named with their families, in family order.
+pub(super) fn choices<'g>(
+    graph: &SkillGraph,
+    skills: impl Iterator<Item = &'g Skill>,
+) -> Vec<SkillName> {
+    let mut names: Vec<_> = skills
+        .map(|skill| SkillName::new(graph, skill.id))
+        .collect();
+    sort_by_family(graph, &mut names, |skill| skill.id);
+    names
 }
 
 impl SkillName {
@@ -126,10 +133,10 @@ impl SkillForm {
 }
 
 #[derive(Deserialize)]
-struct CustomSkillForm {
-    name: String,
+pub(super) struct CustomSkillForm {
+    pub name: String,
     /// Empty for a new root skill.
-    parent: String,
+    pub parent: String,
 }
 
 fn find<'g>(graph: &'g SkillGraph, name: &str) -> Result<&'g Skill, String> {
@@ -214,15 +221,8 @@ async fn add_custom_skill(
     let id = ProfileId::new(id);
     // The skill is shared, so don't add it through a profile that doesn't exist.
     store.profile(id).await?;
-    let graph = store.skill_graph().await?;
-    let error = match custom_parent(&graph, &form) {
-        Ok(parent) => match store.add_custom_skill(&form.name, parent).await {
-            Ok(_) => return Ok(to_profile(id)),
-            // Another request took the name since the check.
-            Err(StoreError::Duplicate) => duplicate(&form.name),
-            Err(other) => return Err(other.into()),
-        },
-        Err(error) => error,
+    let Err(error) = add_custom(store, &form).await? else {
+        return Ok(to_profile(id));
     };
     let errors = SkillErrors {
         custom: Some(error),
@@ -231,24 +231,55 @@ async fn add_custom_skill(
     rejected(&state, id, errors).await
 }
 
+/// Checks and adds a custom skill; the inner `Err` says why the form was rejected.
+pub(super) async fn add_custom(
+    store: &Store,
+    form: &CustomSkillForm,
+) -> Result<Result<(), String>, AppError> {
+    let graph = store.skill_graph().await?;
+    let parent = match custom_parent(&graph, form) {
+        Ok(parent) => parent,
+        Err(error) => return Ok(Err(error)),
+    };
+    match store.add_custom_skill(&form.name, parent).await {
+        Ok(_) => Ok(Ok(())),
+        // Another request took the name since the check.
+        Err(StoreError::Duplicate) => Ok(Err(duplicate(&form.name))),
+        Err(other) => Err(other.into()),
+    }
+}
+
 /// Validates the new skill and returns its parent's ID.
 fn custom_parent(graph: &SkillGraph, form: &CustomSkillForm) -> Result<Option<SkillId>, String> {
-    let parent = match form.parent.trim() {
-        "" => None,
-        name => Some(find(graph, name)?),
-    };
-    let parent_id = parent.map(|p| p.id);
+    let parent = parent_named(graph, &form.parent)?;
     graph
-        .check_custom(&form.name, parent_id)
-        .map_err(|err| match (err, parent) {
-            (GraphError::DuplicateName(name), _) => duplicate(&name),
-            (GraphError::TooDeep(_), Some(parent)) => format!(
-                "“{}” is already a third-level skill. Pick a parent higher up.",
-                parent.name
-            ),
-            (other, _) => other.to_string(),
-        })?;
-    Ok(parent_id)
+        .check_custom(&form.name, parent.map(|p| p.id))
+        .map_err(|err| explain(err, &form.name, parent))?;
+    Ok(parent.map(|p| p.id))
+}
+
+/// The skill a parent field names; `None` when it is empty.
+pub(super) fn parent_named<'g>(
+    graph: &'g SkillGraph,
+    name: &str,
+) -> Result<Option<&'g Skill>, String> {
+    match name.trim() {
+        "" => Ok(None),
+        name => find(graph, name).map(Some),
+    }
+}
+
+/// Why a custom skill named `name` can't go under `parent`, for the user.
+pub(super) fn explain(err: GraphError, name: &str, parent: Option<&Skill>) -> String {
+    match (err, parent) {
+        (GraphError::DuplicateName(_), _) => duplicate(name),
+        (GraphError::TooDeep(_), Some(parent)) => format!(
+            "“{}” can't go under “{}”: skills nest at most three levels, and never under themselves.",
+            name.trim(),
+            parent.name
+        ),
+        (other, _) => other.to_string(),
+    }
 }
 
 /// The profile page again, with the reason next to the form that failed.
@@ -260,11 +291,8 @@ pub(super) async fn rejected(
     Ok(unprocessable(profile_page(state, id, errors).await?))
 }
 
-fn duplicate(name: &str) -> String {
-    format!(
-        "“{}” already exists: pick it from the suggestions.",
-        name.trim()
-    )
+pub(super) fn duplicate(name: &str) -> String {
+    format!("“{}” already exists in the skill list.", name.trim())
 }
 
 #[cfg(test)]
@@ -403,7 +431,7 @@ mod tests {
             ("name=Turbo&parent=Nope", "“Nope” isn"),
             (
                 "name=Turbo&parent=Next.js",
-                "“Next.js” is already a third-level skill",
+                "“Turbo” can&#39;t go under “Next.js”",
             ),
         ] {
             let reply = post_to(&app, id, "custom-skills", form).await;
