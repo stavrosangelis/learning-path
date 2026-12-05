@@ -5,12 +5,14 @@ pub mod graph;
 pub mod level;
 pub mod path;
 pub mod profile;
+pub mod progress;
 pub mod skill;
 
 pub use gap::{Gap, Reason, Requirement, analyse};
 pub use graph::{GraphError, SkillGraph};
 pub use level::Level;
 pub use profile::{Goal, GoalKind, Profile, ProfileDetails, ProfileError, ProfileId};
+pub use progress::{Change, Step, StepStatus};
 pub use skill::{Skill, SkillId};
 
 /// Text that doesn't name any variant of an enum, e.g. level "expert".

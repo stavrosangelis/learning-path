@@ -23,17 +23,18 @@ src/
     gap.rs            ✅ gap analysis: goal vs current levels → missing skills, with parents
     path.rs           ✅ orders missing skills into a path, parents first
     profile.rs        ✅ ProfileId, Goal (optional), ProfileDetails (validated), Profile
-    progress.rs       ⏳ step status, what's next, replan + diff
+    progress.rs       ✅ step status, what's next, replan (done steps survive) and its changes
   store/              ✅ SQLite via sqlx; migrations run on connect
     mod.rs            ✅ Store (connect, in-memory for tests), StoreError
     profiles.rs       ✅ create, read, list, update, delete profiles
     skills.rs         ✅ seeding, custom skills, loading the graph; levels, goal and removed skills
+    path.rs           ✅ the saved path; marking a step done or undoing it, with the level
   web/                ✅ HTTP: routes, handlers, the app error type; HTTP tests at the bottom of each file
     mod.rs            ✅ router (all routes + /static), render helpers, trailing-slash redirect, test helpers
     error.rs          ✅ AppError → HTTP response (404, 500; details logged, not shown)
     profiles.rs       ✅ profile list, create, edit, delete; the profile page; form validation
     skills.rs         ✅ skill levels, goal skills and custom skills on the profile page
-    path.rs           ✅ gap and learning path on the profile page; remove and restore a step
+    path.rs           ✅ learning path card: saved steps, changes preview and apply, done/undo, remove/restore
   llm/                ⏳ LLM trait, Ollama/LM Studio client, output validation, fallback
 migrations/           ✅ database schema as numbered .sql files (never edit one that has run)
 templates/            ✅ HTML pages (askama, Jinja-like syntax) styled with Tailwind + daisyUI classes; base.html is the layout

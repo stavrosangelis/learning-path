@@ -5,10 +5,10 @@ use axum::routing::{get, post};
 use axum::{Form, Router};
 use serde::Deserialize;
 
-use super::path::PathView;
+use super::path::{ChangeView, PathView};
 use super::skills::{SkillErrors, SkillsView};
 use super::{AppError, render, unprocessable};
-use crate::domain::{Goal, Profile, ProfileDetails, ProfileId, UnknownVariant};
+use crate::domain::{Goal, Profile, ProfileDetails, ProfileId, UnknownVariant, analyse};
 use crate::store::Store;
 
 pub(super) fn routes() -> Router<Store> {
@@ -99,9 +99,10 @@ pub(super) async fn profile_page(
     let levels = store.levels(id).await?;
     let goal = store.goal_skills(id).await?;
     let removed = store.removed_skills(id).await?;
+    let gaps = analyse(&graph, &levels, &goal, &removed)?;
     render(&ProfilePage {
         profile,
-        path: PathView::new(&graph, &levels, &goal, &removed)?,
+        path: PathView::new(&graph, gaps, store.path(id).await?, &removed),
         skills: SkillsView::new(&graph, &levels, &goal, errors),
     })
 }

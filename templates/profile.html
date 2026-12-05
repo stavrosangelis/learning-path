@@ -72,27 +72,70 @@
 
 <section class="card bg-base-100 shadow-sm">
   <div class="card-body">
-    <h2 class="card-title">Learning path</h2>
-    {% if path.steps.is_empty() %}
+    <div class="flex flex-wrap items-baseline justify-between gap-2">
+      <h2 class="card-title">Learning path</h2>
+      {% if !path.steps.is_empty() %}
+      <p class="text-sm opacity-70">
+        {{ path.done }} of {{ path.steps.len() }} done
+        {% if let Some(next) = path.next() %}· Next: <strong>{{ next }}</strong>{% else %}· All done 🎉{% endif %}
+      </p>
+      {% endif %}
+    </div>
+
+    {% if !path.changes.is_empty() %}
+    <div role="status" class="alert alert-info alert-soft flex-col items-stretch">
+      <p class="font-medium">
+        {% if path.steps.is_empty() %}Your path is ready to create:{% else %}Your skills or goal changed. Updating the path will:{% endif %}
+      </p>
+      <ul class="space-y-1 text-sm">
+        {% for change in path.changes %}
+        {% match change %}
+        {% when ChangeView::Added(step) %}
+        <li><span class="badge badge-success badge-sm">+</span> add <strong>{{ step.skill.name }}</strong> <span class="capitalize">({{ step.have.as_str() }} → {{ step.need.as_str() }})</span></li>
+        {% when ChangeView::Dropped(step) %}
+        <li><span class="badge badge-warning badge-sm">−</span> drop <strong>{{ step.skill.name }}</strong>: no longer needed</li>
+        {% when ChangeView::Changed with { from, to } %}
+        <li>
+          <span class="badge badge-info badge-sm">~</span> change <strong>{{ to.skill.name }}</strong>
+          {% if from.have != to.have || from.need != to.need %}<span class="capitalize">from {{ from.have.as_str() }} → {{ from.need.as_str() }} to {{ to.have.as_str() }} → {{ to.need.as_str() }}</span>{% endif %}
+          {% if from.needed_for != to.needed_for %}· now {% if let Some(child) = to.needed_for %}needed for {{ child }}{% else %}your goal needs it{% endif %}{% endif %}
+        </li>
+        {% endmatch %}
+        {% endfor %}
+      </ul>
+      <form method="post" action="/profiles/{{ profile.id }}/path">
+        <button class="btn btn-primary btn-sm" type="submit">{% if path.steps.is_empty() %}Create the path{% else %}Update the path{% endif %}</button>
+      </form>
+    </div>
+    {% elif path.steps.is_empty() %}
     <p class="text-sm opacity-60">Nothing to learn yet: add the skills your goal needs, at a level above yours.</p>
-    {% else %}
-    <p class="text-sm opacity-70">The skills you're missing, in the order to learn them: each skill after the one it builds on.</p>
     {% endif %}
+
     <ol>
       {% for step in path.steps %}
-      <li class="flex items-center gap-3 border-b border-base-200 py-2 last:border-0">
-        <span class="badge badge-neutral badge-sm">{{ loop.index }}</span>
+      <li class="flex items-center gap-3 border-b border-base-200 py-2 last:border-0 {% if step.done %}opacity-60{% endif %}">
+        <span class="badge badge-sm {% if step.done %}badge-success{% else %}badge-neutral{% endif %}">{% if step.done %}✓{% else %}{{ loop.index }}{% endif %}</span>
         <div class="min-w-0 flex-1">
-          <div class="truncate font-medium">{{ step.skill.name }}</div>
+          <div class="truncate font-medium {% if step.done %}line-through{% endif %}">{{ step.skill.name }}</div>
           <div class="truncate text-xs opacity-60">
             {% if let Some(child) = step.needed_for %}Needed for {{ child }}{% else %}Your goal needs it{% endif %}
             {% if !step.skill.family.is_empty() %} · {{ step.skill.family }}{% endif %}
           </div>
         </div>
+        {% if step.is_next %}<span class="badge badge-primary badge-sm">Next up</span>{% endif %}
         <span class="text-sm capitalize whitespace-nowrap">{{ step.have.as_str() }} → <strong>{{ step.need.as_str() }}</strong></span>
-        <form method="post" action="/profiles/{{ profile.id }}/removed-skills/{{ step.skill.id }}">
-          <button class="btn btn-ghost btn-xs" type="submit" title="Leave it out of the path, e.g. if you know it from elsewhere">Remove</button>
+        {% if step.done %}
+        <form method="post" action="/profiles/{{ profile.id }}/path/{{ step.skill.id }}/{{ step.need.as_str() }}/undo">
+          <button class="btn btn-ghost btn-xs" type="submit" aria-label="Undo {{ step.skill.name }}" title="Not done after all: your old level comes back">Undo</button>
         </form>
+        {% else %}
+        <form method="post" action="/profiles/{{ profile.id }}/path/{{ step.skill.id }}/{{ step.need.as_str() }}/done">
+          <button class="btn btn-success btn-xs" type="submit" aria-label="Done with {{ step.skill.name }}" title="Your level becomes {{ step.need.as_str() }}">Done</button>
+        </form>
+        <form method="post" action="/profiles/{{ profile.id }}/removed-skills/{{ step.skill.id }}">
+          <button class="btn btn-ghost btn-xs" type="submit" aria-label="Remove {{ step.skill.name }}" title="Leave it out of the path, e.g. if you know it from elsewhere">Remove</button>
+        </form>
+        {% endif %}
       </li>
       {% endfor %}
     </ol>

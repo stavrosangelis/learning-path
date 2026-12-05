@@ -127,5 +127,17 @@ git log --oneline -- .worklog/README.md
 - **Commits:**
 - **Looking back:**
 
+### D10. A saved path, replanned by preview and apply
+
+- **When:** day 3
+- **Area:** data model, UI
+- **Context:** The progress check must say when a step is done, what comes next and what happens when the path changes. A path recalculated on every page load can't do that: a finished skill just drops out of the gap.
+- **Options considered:** keep the path computed and only mark skills done; save the path and replan automatically after every change, keeping the last diff; save the path, show the changes a replan would make as a preview, and apply them on request.
+- **Choice:** Each profile's path is saved, step by step, with a todo or done status. On each page load the app compares a fresh plan with the saved one and lists the changes; one button applies them. Done steps always survive a replan; marking a step done also raises the user's level to the step's level, in one transaction, and undo puts the old level back.
+- **Why:** The preview shows what a change to the goal or skills does before it happens, and needs nothing extra stored: the diff is recalculated each time. The replan rules are a pure function, so the "done steps survive" invariant is property-tested. Trade-off: changes take one more click to reach the path.
+- **Agent's role:** The agent proposed saving the path, the replan rules and both replan styles, recommending preview and apply; I approved it.
+- **Commits:**
+- **Looking back:**
+
 ## Anything else
 

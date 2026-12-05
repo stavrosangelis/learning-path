@@ -1,5 +1,6 @@
 //! SQLite storage. The schema lives in `migrations/`, which run on connect.
 
+mod path;
 mod profiles;
 mod skills;
 
