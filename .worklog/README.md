@@ -21,8 +21,7 @@ git log --oneline -- .worklog/README.md
 
 ### D1. Rust with a server-rendered web UI
 
-- **When:** day 1
-- **Area:** architecture
+- **When:** day 1 · **Area:** architecture
 - **Context:** The stack had to come from my "far" tier (Rust or Elixir). The demo has to show five capabilities on screen in three minutes.
 - **Options considered:** Elixir + Phoenix LiveView; Rust + JSON API + SPA; Rust + axum + askama templates + htmx; Rust CLI.
 - **Choice:** Rust, axum, askama, htmx, SQLite.
@@ -31,8 +30,7 @@ git log --oneline -- .worklog/README.md
 
 ### D2. LLM settings in a local, gitignored config file; local models by default
 
-- **When:** day 1
-- **Area:** agent setup, security
+- **When:** day 1 · **Area:** agent setup, security
 - **Context:** The agent feature needs a provider, model and sometimes a key, but no secret may live in the repo, logs or stored data. My chat subscription does not include API access.
 - **Options considered:** `.env` file; settings and key in SQLite via a setup wizard; OS keychain for the key; a gitignored `llm.toml` with a committed `llm.example.toml`.
 - **Choice:** `llm.toml` (gitignored), read on start, offering the configured providers. Ollama and LM Studio are the defaults (no key); Anthropic is optional. The example file recommends models for this task.
@@ -41,8 +39,7 @@ git log --oneline -- .worklog/README.md
 
 ### D3. Quality gates from the first commit
 
-- **When:** day 1
-- **Area:** tooling, agent setup
+- **When:** day 1 · **Area:** tooling, agent setup
 - **Context:** Code is judged on how idiomatic it is, and I haven't written Rust in years, so I need fast, automatic feedback on the agent's output too.
 - **Options considered:** rely on review; CI only; strict lints + pinned toolchain + agent hooks + CI.
 - **Choice:** Pinned toolchain, clippy `pedantic` plus no `unwrap`/`expect` outside tests, a Claude Code hook that formats Rust files on edit and blocks `git commit` unless fmt, clippy and tests pass (and if `llm.toml` is staged), and the same checks in GitHub Actions.
@@ -51,8 +48,7 @@ git log --oneline -- .worklog/README.md
 
 ### D4. Custom skills get IDs from 100000 up, with unique names
 
-- **When:** day 1
-- **Area:** data model
+- **When:** day 1 · **Area:** data model
 - **Context:** Users and the agent can add skills that aren't in the graph (e.g. Rust). Those skills need IDs that never clash with the graph's, and the agent must not create a duplicate of a skill that already exists under the same name.
 - **Options considered:** a separate ID type for custom skills; string slugs; one numeric ID space with a reserved range for custom skills.
 - **Choice:** One `SkillId` type. Graph IDs must be below 100000; custom skills get the next ID from 100000 up, and IDs are unique (checked on every insert in memory, a primary key in SQLite). Skill names are also unique, ignoring case and surrounding whitespace, across graph and custom skills.
@@ -62,8 +58,7 @@ git log --oneline -- .worklog/README.md
 
 ### D5. sqlx for SQLite, with migrations and run-time checked queries
 
-- **When:** day 1
-- **Area:** storage
+- **When:** day 1 · **Area:** storage
 - **Context:** Profiles, levels, goal skills and custom skills need to persist. The web server is async (axum on tokio).
 - **Options considered:** sqlx; rusqlite; diesel.
 - **Choice:** sqlx with SQLite, schema in `migrations/*.sql` applied on start, queries checked at run time and covered by tests against in-memory SQLite.
@@ -72,8 +67,7 @@ git log --oneline -- .worklog/README.md
 
 ### D6. Several profiles, no login (for now)
 
-- **When:** day 1
-- **Area:** scope
+- **When:** day 1 · **Area:** scope
 - **Context:** The brief asks to store the skills of users (plural). Authentication is a big feature that earns no points by itself.
 - **Options considered:** one single profile; several profiles chosen from a list, no login; accounts with login.
 - **Choice:** Several profiles, picked from a list, with no login or authentication.
@@ -82,8 +76,7 @@ git log --oneline -- .worklog/README.md
 
 ### D7. All skills live in the database; `skills.json` seeds it
 
-- **When:** day 1
-- **Area:** data model, storage
+- **When:** day 1 · **Area:** data model, storage
 - **Context:** The taxonomy came from a file and custom skills from the database, so the in-memory graph was a second copy that could drift from the database if a save failed.
 - **Options considered:** keep the graph as a cache, write to the database first and update the cache only after a commit, under a lock; put every skill in one database table and build the graph from it when needed.
 - **Choice:** One `skills` table. At startup the app validates `data/skills.json` and inserts any skill not yet stored. The database assigns custom IDs (next from 100000) and enforces unique names; the graph is built from the table per request (about 100 rows).
@@ -92,8 +85,7 @@ git log --oneline -- .worklog/README.md
 
 ### D8. htmx through `hx-boost`, not page fragments
 
-- **When:** day 2
-- **Area:** UI
+- **When:** day 2 · **Area:** UI
 - **Context:** Editing skills on the profile page should not reload the page, and later changes must update the gap and path on the same page.
 - **Options considered:** one endpoint per section returning an HTML fragment, with `hx-target` and `hx-swap` on each form; `hx-boost` on the page, which sends ordinary forms in the background and swaps in the new page.
 - **Choice:** `hx-boost`. Handlers stay plain HTML forms with redirects; htmx is configured to also show 422 responses (rejected forms) and to keep the scroll position. htmx is saved in `static/` so the app runs offline.
@@ -102,8 +94,7 @@ git log --oneline -- .worklog/README.md
 
 ### D9. Tailwind CSS and daisyUI, built without Node
 
-- **When:** day 2
-- **Area:** UI, tooling
+- **When:** day 2 · **Area:** UI, tooling
 - **Context:** The hand-written stylesheet looked plain. I like MUI, but it needs React, which D1 ruled out.
 - **Options considered:** Beer CSS (Material Design 3, no build); Pico CSS (styles plain HTML); Web Awesome components; Tailwind alone with our own component classes; Tailwind with daisyUI; a Rust port of Tailwind.
 - **Choice:** Tailwind v4 with the daisyUI 5 plugin, built by Tailwind's standalone CLI through `scripts/css.sh`. The CLI version is pinned and checksum-verified; the generated `static/app.css` is committed; the commit hook fails if it is out of date.
@@ -112,8 +103,7 @@ git log --oneline -- .worklog/README.md
 
 ### D10. A saved path, replanned by preview and apply
 
-- **When:** day 3
-- **Area:** data model, UI
+- **When:** day 3 · **Area:** data model, UI
 - **Context:** The progress check must say when a step is done, what comes next and what happens when the path changes. A path recalculated on every page load can't do that: a finished skill just drops out of the gap.
 - **Options considered:** keep the path computed and only mark skills done; save the path and replan automatically after every change, keeping the last diff; save the path, show the changes a replan would make as a preview, and apply them on request.
 - **Choice:** Each profile's path is saved, step by step, with a todo or done status. On each page load the app compares a fresh plan with the saved one and lists the changes; one button applies them. Done steps always survive a replan; marking a step done also raises the user's level to the step's level, in one transaction, and undo puts the old level back.
@@ -122,8 +112,7 @@ git log --oneline -- .worklog/README.md
 
 ### D11. The agent suggests goal skills; a person accepts them
 
-- **When:** day 3
-- **Area:** agent feature
+- **When:** day 3 · **Area:** agent feature
 - **Context:** The agent must change the experience and keep working when the LLM is slow, wrong or missing. The goal is free text; the gap analysis needs skills from the graph.
 - **Options considered:** the LLM writes the path itself; the LLM turns the goal into goal skills, added straight away; the same, shown as a suggestion to accept. For skills outside the graph: ignore them, or let the agent propose custom skills.
 - **Choice:** One button sends the goal text and the skill names to the LLM, which answers in JSON. Every name is checked against the graph, levels are parsed, and duplicates and extras are dropped; up to three new custom skills may be proposed, each under a valid parent. On a timeout, an HTTP error, unreadable output or no usable skill, a deterministic fallback matches skill names in the goal text. The result is saved as a suggestion that says whether it came from the AI or the fallback, and why; the user accepts it (or drops items, or dismisses it) before anything changes. The LLM sits behind a one-method trait, so the agent logic is tested without a network.
@@ -132,8 +121,7 @@ git log --oneline -- .worklog/README.md
 
 ### D12. reqwest, toml and wiremock
 
-- **When:** day 3
-- **Area:** dependencies
+- **When:** day 3 · **Area:** dependencies
 - **Context:** The agent calls an HTTP API, reads `llm.toml`, and must be tested against timeouts, server errors and bad answers.
 - **Options considered:** hyper directly or reqwest for HTTP; toml for the config; a hand-written fake server or wiremock for tests.
 - **Choice:** reqwest (JSON and rustls only, no default features), toml, and wiremock as a dev-dependency.
@@ -142,8 +130,7 @@ git log --oneline -- .worklog/README.md
 
 ### D13. Models listed from llm.toml; the choice kept in SQLite
 
-- **When:** day 3
-- **Area:** agent setup, storage
+- **When:** day 3 · **Area:** agent setup, storage
 - **Context:** With Ollama and LM Studio both running, the user wants to switch model in the UI, and to see no agent card when no model is set up.
 - **Options considered:** list the models each server reports; list only what `llm.toml` names. Keep the choice in memory, in SQLite, or by rewriting `llm.toml`.
 - **Choice:** A settings page lists the providers and models in `llm.toml`; the chosen provider's name is stored in SQLite, and `active` in `llm.toml` is the default. The agent card is hidden when no usable provider is configured; a configured server that is down still shows it, and suggestions fall back.
@@ -152,8 +139,7 @@ git log --oneline -- .worklog/README.md
 
 ### D14. OpenAI's chat types from async-openai; sending stays ours
 
-- **When:** day 3
-- **Area:** agent, dependencies
+- **When:** day 3 · **Area:** agent, dependencies
 - **Context:** Hand-written request and reply types could drift from the API; a thinking setting the servers ignored made Ollama take ~110 s.
 - **Options considered:** keep our own types; the async-openai client; only its chat types (`chat-completion-types`), sent with our reqwest call.
 - **Choice:** Only the types. Requests and replies are the spec's, so a reply missing required fields is rejected; `reasoning_effort: none` is a typed value.
@@ -191,6 +177,14 @@ git log --oneline -- .worklog/README.md
 - **Why:** Every action reloads the page, so a hide kept only in the browser would undo itself on the next click. With the list hidden, accepted skills that were still left out gave no path and no sign why.
 - **Options considered:** remember per goal; browser only; a ✕ per left-out skill.
 - **Agent's role:** I asked for the ✕ buttons; the agent asked how hiding should last, and I chose to remember it, as it recommended. The agent chose the fingerprint and not offering the ✕ before a path exists. I reported the missing path; the agent traced it to left-out goal skills.
+
+### D19. Demo data from a seed command
+
+- **When:** day 6 · **Area:** data, tooling
+- **Choice:** `cargo run -- seed-demo` adds two made-up profiles through the app's own store and planning code, then exits. It refuses a database that has profiles; if a step fails, the profiles it added are deleted. The demo covers a partly done path, a goal matching a preset for the fallback, and a path waiting to be created.
+- **Why:** The demo video shows all five capabilities without setting them up by hand, and seeding never mixes with real data.
+- **Options considered:** a seed command; seed on every start when empty; a SQL file; a JSON file of demo data.
+- **Agent's role:** The agent proposed an opt-in seed command and I agreed; the agent chose the demo content, the refusal on a non-empty database and data in code, checked by the compiler and by tests.
 
 ## Anything else
 

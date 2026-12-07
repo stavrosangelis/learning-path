@@ -189,14 +189,14 @@ pub(super) fn goal(kind: &str, text: &str) -> Result<Option<Goal>, String> {
 /// What a goal needs: its own skills, what the profile's other goals need
 /// (for shared skills), and the skills left out of its path.
 #[derive(Default)]
-pub(super) struct GoalNeeds {
+pub(crate) struct GoalNeeds {
     pub skills: Vec<Requirement>,
     pub shared: BTreeMap<SkillId, Level>,
     pub removed: BTreeSet<SkillId>,
 }
 
 impl GoalNeeds {
-    pub(super) async fn load(store: &Store, goal: GoalId) -> Result<Self, StoreError> {
+    pub(crate) async fn load(store: &Store, goal: GoalId) -> Result<Self, StoreError> {
         Ok(Self {
             skills: store.goal_skills(goal).await?,
             shared: store.shared_skills(goal).await?,
@@ -205,7 +205,7 @@ impl GoalNeeds {
     }
 
     /// The gaps to `levels`; a shared skill is aimed at the highest level any goal needs.
-    pub(super) fn gaps(
+    pub(crate) fn gaps(
         &self,
         graph: &SkillGraph,
         levels: &BTreeMap<SkillId, Level>,

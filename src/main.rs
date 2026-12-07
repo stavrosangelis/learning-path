@@ -2,6 +2,7 @@ use std::env;
 use std::path::Path;
 
 use anyhow::Context;
+use learning_path::demo;
 use learning_path::domain::{Presets, SkillGraph};
 use learning_path::llm::{Provider, Providers};
 use learning_path::store::Store;
@@ -22,6 +23,12 @@ async fn main() -> anyhow::Result<()> {
     let taxonomy = SkillGraph::from_json(include_str!("../data/skills.json"))?;
     store.seed_skills(&taxonomy).await?;
     let presets = Presets::from_json(include_str!("../data/presets.json"), &taxonomy)?;
+
+    if env::args().nth(1).as_deref() == Some("seed-demo") {
+        demo::seed(&store).await?;
+        eprintln!("Demo profiles added to {database_url}.");
+        return Ok(());
+    }
 
     // Local only: there is no login (D6).
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;

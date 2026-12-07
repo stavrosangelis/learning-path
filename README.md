@@ -14,6 +14,8 @@ cargo run
 
 Then open http://127.0.0.1:3000. The service listens on localhost only: there is no login yet.
 
+To try it with demo data, seed a new database first: `cargo run -- seed-demo` adds two made-up profiles (one with a path partly done, one with a path ready to create), then exits. It refuses a database that already has profiles; to start over, delete `learning-path.db`.
+
 | Environment variable | Default | Meaning |
 |---|---|---|
 | `DATABASE_URL` | `sqlite://learning-path.db` | SQLite database; created on first run, with the skill graph loaded |

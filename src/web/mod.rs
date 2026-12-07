@@ -17,6 +17,8 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use tower_http::services::ServeDir;
 
 pub use error::AppError;
+// The demo seed plans paths the way the profile page does.
+pub(crate) use profiles::GoalNeeds;
 
 use std::sync::Arc;
 

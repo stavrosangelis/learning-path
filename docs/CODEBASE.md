@@ -15,7 +15,8 @@ A web service that builds a learning path toward a goal: **skill profile → gap
 ```
 src/
   lib.rs              ✅ library root: declares the modules; all logic lives under it
-  main.rs             ✅ startup only: config → database → server
+  main.rs             ✅ startup only: config → database → server (or `seed-demo`)
+  demo.rs             ✅ demo profiles for a new database, added through the store
   domain/             ✅ pure logic, no database or network; start reading here
     level.rs          ✅ Level enum (None < Beginner < Intermediate < Advanced)
     skill.rs          ✅ SkillId, Skill; IDs ≥ 100000 are custom skills
