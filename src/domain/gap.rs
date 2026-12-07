@@ -83,6 +83,21 @@ fn merge(gaps: &mut BTreeMap<SkillId, Gap>, gap: Gap) {
         .or_insert(gap);
 }
 
+/// The goal's requirements, each raised to the highest level `shared` (what
+/// the profile's other goals need) asks for the skill: a skill shared by goals
+/// is learned once, to the level that covers all of them.
+#[must_use]
+pub fn with_shared(goal: &[Requirement], shared: &BTreeMap<SkillId, Level>) -> Vec<Requirement> {
+    goal.iter()
+        .map(|req| Requirement {
+            level: shared
+                .get(&req.skill)
+                .map_or(req.level, |&other| other.max(req.level)),
+            ..*req
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,5 +232,23 @@ mod tests {
         )
         .unwrap_err();
         assert!(matches!(err, GraphError::UnknownSkill(id) if id == unknown));
+    }
+
+    #[test]
+    fn shared_skills_take_the_highest_level_any_goal_needs() {
+        let shared = BTreeMap::from([(JS, Level::Advanced), (NODE, Level::Beginner)]);
+        let goal = [
+            req(JS, Level::Beginner),
+            req(NODE, Level::Intermediate),
+            req(TS, Level::Beginner),
+        ];
+        assert_eq!(
+            with_shared(&goal, &shared),
+            [
+                req(JS, Level::Advanced),
+                req(NODE, Level::Intermediate),
+                req(TS, Level::Beginner)
+            ]
+        );
     }
 }

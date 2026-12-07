@@ -4,7 +4,7 @@ use axum::routing::post;
 use axum::{Form, Router};
 use serde::Deserialize;
 
-use super::profiles::to_profile;
+use super::profiles::{selected_goal, to_profile};
 use super::skills::{SkillErrors, SkillName, rejected};
 use super::{AppError, AppState};
 use crate::agent::{self, Source, Suggested, Suggestion};
@@ -95,23 +95,17 @@ async fn suggest(State(state): State<AppState>, Path(id): Path<i64>) -> Result<R
     let store = &state.store;
     let id = ProfileId::new(id);
     let profile = store.profile(id).await?;
-    let Some(goal) = profile.details.goal() else {
-        return failed(
-            &state,
-            id,
-            "Add a goal to the profile first: the agent reads it.",
-        )
-        .await;
-    };
+    // The page offers suggestions only for a goal.
+    let goal = store.selected_goal(id).await?.ok_or(AppError::NotFound)?;
     let graph = store.skill_graph().await?;
-    let goal_skills = store.goal_skills(id).await?;
+    let goal_skills = store.goal_skills(goal.id).await?;
     let request = agent::Request {
-        goal,
+        goal: &goal.goal,
         experience_years: profile.details.experience_years(),
         goal_skills: &goal_skills,
     };
     let suggestion = agent::suggest(&state.llm().await?, &graph, &state.presets, request).await;
-    store.save_suggestion(id, &suggestion).await?;
+    store.save_suggestion(goal.id, &suggestion).await?;
     Ok(to_profile(id))
 }
 
@@ -120,7 +114,7 @@ struct PresetForm {
     preset: String,
 }
 
-/// Saves a preset's skills as the suggestion; no goal is needed.
+/// Saves a preset's skills as the selected goal's suggestion.
 async fn from_preset(
     State(state): State<AppState>,
     Path(id): Path<i64>,
@@ -128,22 +122,23 @@ async fn from_preset(
 ) -> Result<Response, AppError> {
     let store = &state.store;
     let id = ProfileId::new(id);
-    store.profile(id).await?;
+    let goal = selected_goal(store, id).await?;
     let Some(preset) = state.presets.get(&form.preset) else {
         return failed(&state, id, "Pick a preset from the list.").await;
     };
-    let suggestion = agent::from_preset(preset, &store.goal_skills(id).await?);
-    store.save_suggestion(id, &suggestion).await?;
+    let suggestion = agent::from_preset(preset, &store.goal_skills(goal).await?);
+    store.save_suggestion(goal, &suggestion).await?;
     Ok(to_profile(id))
 }
 
 async fn accept(State(state): State<AppState>, Path(id): Path<i64>) -> Result<Response, AppError> {
     let store = &state.store;
     let id = ProfileId::new(id);
-    if store.suggestion(id).await?.is_none() {
+    let goal = selected_goal(store, id).await?;
+    if store.suggestion(goal).await?.is_none() {
         return Err(AppError::NotFound);
     }
-    match store.accept_suggestion(id).await {
+    match store.accept_suggestion(goal).await {
         Ok(()) => Ok(to_profile(id)),
         // Someone added a skill by that name since the suggestion was made.
         Err(StoreError::Duplicate) => {
@@ -160,7 +155,9 @@ async fn accept(State(state): State<AppState>, Path(id): Path<i64>) -> Result<Re
 
 async fn dismiss(State(store): State<Store>, Path(id): Path<i64>) -> Result<Response, AppError> {
     let id = ProfileId::new(id);
-    store.delete_suggestion(id).await?;
+    store
+        .delete_suggestion(selected_goal(&store, id).await?)
+        .await?;
     Ok(to_profile(id))
 }
 
@@ -169,7 +166,9 @@ async fn delete_skill(
     Path((id, position)): Path<(i64, i64)>,
 ) -> Result<Response, AppError> {
     let id = ProfileId::new(id);
-    store.delete_suggested_skill(id, position).await?;
+    store
+        .delete_suggested_skill(selected_goal(&store, id).await?, position)
+        .await?;
     Ok(to_profile(id))
 }
 
@@ -192,7 +191,7 @@ mod tests {
     use crate::domain::{Goal, GoalKind, Level, ProfileDetails, ProfileId, Requirement};
     use crate::llm::{Providers, test_support};
     use crate::store::Store;
-    use crate::web::test_support::{Reply, app, app_with, get, post, send};
+    use crate::web::test_support::{Reply, app, app_with, get, goal, post, send};
 
     /// The app with one provider, served by a mock that answers `response`.
     async fn with_ai(response: ResponseTemplate) -> (Router, Store, MockServer) {
@@ -215,9 +214,13 @@ mod tests {
     }
 
     async fn profile(store: &Store, goal: Option<&str>) -> ProfileId {
-        let goal = goal.map(|text| Goal::new(GoalKind::Stack, text).unwrap());
-        let details = ProfileDetails::new("Ana", 3, goal).unwrap();
-        store.create_profile(&details).await.unwrap()
+        let details = ProfileDetails::new("Ana", 3).unwrap();
+        let id = store.create_profile(&details).await.unwrap();
+        if let Some(text) = goal {
+            let goal = Goal::new(GoalKind::Stack, text).unwrap();
+            store.add_goal(id, &goal).await.unwrap();
+        }
+        id
     }
 
     async fn page(app: &Router, id: ProfileId) -> String {
@@ -265,7 +268,7 @@ mod tests {
         assert!(body.contains(">Docker"));
         assert!(body.contains("Rust <span class=\"badge badge-accent badge-xs\">new skill</span>"));
         assert!(body.contains("Unknown level: SQL"));
-        assert_eq!(store.goal_skills(id).await.unwrap(), []);
+        assert_eq!(store.goal_skills(goal(&store, id).await).await.unwrap(), []);
 
         assert_back_to_profile(&post_to(&app, id, "suggestion/accept").await, id);
         let rust = store
@@ -284,7 +287,7 @@ mod tests {
             .id;
         let req = |skill, level| Requirement { skill, level };
         assert_eq!(
-            store.goal_skills(id).await.unwrap(),
+            store.goal_skills(goal(&store, id).await).await.unwrap(),
             [req(docker, Level::Advanced), req(rust, Level::Beginner)]
         );
         assert!(!page(&app, id).await.contains("Suggested by"));
@@ -310,13 +313,18 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn without_a_goal_there_is_nothing_to_read() {
+    async fn without_a_goal_there_is_nothing_to_suggest_for() {
         let (app, store, _server) = with_ai(answer(&json!({}))).await;
         let id = profile(&store, None).await;
-        let reply = post_to(&app, id, "suggestion").await;
-        assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY);
-        assert!(reply.body.contains("Add a goal to the profile first"));
-        assert_eq!(store.suggestion(id).await.unwrap(), None);
+        let body = page(&app, id).await;
+        assert!(!body.contains("Skills for your goal"));
+        for (path, form) in [
+            ("suggestion", ""),
+            ("suggestion/preset", "preset=DevOps+engineer"),
+        ] {
+            let reply = send(&app, post(&format!("/profiles/{id}/{path}"), form)).await;
+            assert_eq!(reply.status, StatusCode::NOT_FOUND, "{path}");
+        }
     }
 
     #[tokio::test]
@@ -329,12 +337,19 @@ mod tests {
         post_to(&app, id, "suggestion").await;
 
         assert_back_to_profile(&post_to(&app, id, "suggestion/0/delete").await, id);
-        let (left, _) = store.suggestion(id).await.unwrap().unwrap();
+        let (left, _) = store
+            .suggestion(goal(&store, id).await)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(left.skills.len(), 1);
 
         assert_back_to_profile(&post_to(&app, id, "suggestion/delete").await, id);
-        assert_eq!(store.suggestion(id).await.unwrap(), None);
-        assert_eq!(store.goal_skills(id).await.unwrap(), []);
+        assert_eq!(
+            store.suggestion(goal(&store, id).await).await.unwrap(),
+            None
+        );
+        assert_eq!(store.goal_skills(goal(&store, id).await).await.unwrap(), []);
     }
 
     #[tokio::test]
@@ -352,9 +367,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_picked_preset_is_suggested_without_a_goal() {
+    async fn a_picked_preset_is_suggested_for_the_goal() {
         let (app, store) = app().await;
-        let id = profile(&store, None).await;
+        let id = profile(&store, Some("Run containers")).await;
         let reply = send(
             &app,
             post(

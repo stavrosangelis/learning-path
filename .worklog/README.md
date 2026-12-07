@@ -168,5 +168,13 @@ git log --oneline -- .worklog/README.md
 - **Options considered:** apply a preset at once; via the suggestion; only fill the goal text. Show presets always, or only with the AI off.
 - **Agent's role:** The agent proposed the file and applying presets at once; I chose the suggestion flow, and agreed to always show presets and to use them in the fallback.
 
+### D16. Several goals per profile, one shown at a time
+
+- **When:** day 6 · **Area:** data, UI
+- **Choice:** Goals get their own table; skills needed, left-out skills, the path and the suggestion belong to a goal, levels to the profile. The edit page adds, rewords and deletes goals; the profile page shows the selected goal, stored on the profile so every route keeps its URL. A skill two goals need is marked shared, aimed at the highest level any of them needs, and marked done in every goal at once. The migration rebuilds the profile tables empty (dev data only); skills stay.
+- **Why:** Skills from several goals were mixed in one list and one path. Keeping the selection on the profile kept the change small; two tabs on one profile share it.
+- **Options considered:** goal in every URL; selection stored on the profile. Carry old data over, or start the profile tables empty.
+- **Agent's role:** I asked for goal buckets with one goal shown at a time, a path per goal and a shared marker, and agreed to the agent's highest-level rule for shared skills. The agent chose the stored selection, and the empty rebuild where I left it open.
+
 ## Anything else
 

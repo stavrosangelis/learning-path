@@ -17,7 +17,6 @@
       <a class="link link-hover font-medium" href="/profiles/{{ profile.id }}">{{ profile.details.name() }}</a>
       <div class="text-sm opacity-60">
         {{ profile.details.experience_years() }} years
-        {% if let Some(goal) = profile.details.goal() %} · {{ goal.text() }}{% endif %}
       </div>
     </div>
   </li>

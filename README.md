@@ -32,7 +32,9 @@ Edit the providers and models in `llm.toml` to match what your server has, and r
 
 **Settings** (in the top bar) lists the providers in `llm.toml` and lets you pick the model to use; the choice is kept in the database, and `active` in `llm.toml` is the default. Without a usable provider, the goal suggestions are hidden.
 
-On a profile with a goal, **Suggest skills from my goal** asks the agent. The suggestion is checked against the skill graph and shown with its source (the model, or the fallback and the reason); nothing changes until you add it to the goal's skills.
+A profile can have several goals, added on its edit page; each has its own skills and learning path. The profile page shows one goal at a time: pick it at the top. A skill two goals need is marked shared and learned once, to the highest level either needs.
+
+On a profile with a goal, **Suggest skills (AI)** asks the agent; **Suggest skills (presets)** offers a preset goal's skills. The suggestion is checked against the skill graph and shown with its source (the model, or the fallback and the reason); nothing changes until you add it to the goal's skills.
 
 ## Changing the styling
 

@@ -6,7 +6,7 @@ use axum::routing::post;
 use axum::{Form, Router};
 use serde::Deserialize;
 
-use super::profiles::{profile_page, to_profile};
+use super::profiles::{GoalNeeds, profile_page, selected_goal, to_profile};
 use super::{AppError, AppState, unprocessable};
 use crate::domain::path::sort_by_family;
 use crate::domain::{
@@ -39,6 +39,8 @@ pub(super) struct SkillsView {
 pub(super) struct Row {
     pub skill: SkillName,
     pub level: Level,
+    /// Another of the profile's goals needs it too.
+    pub shared: bool,
 }
 
 pub(super) struct SkillName {
@@ -62,15 +64,16 @@ impl SkillsView {
     pub(super) fn new(
         graph: &SkillGraph,
         levels: &BTreeMap<SkillId, Level>,
-        goal: &[Requirement],
+        goal: &GoalNeeds,
         errors: SkillErrors,
     ) -> Self {
-        let rows = |pairs: Vec<(SkillId, Level)>| {
+        let rows = |pairs: Vec<(SkillId, Level)>, shared: &dyn Fn(SkillId) -> bool| {
             let mut rows: Vec<_> = pairs
                 .into_iter()
                 .map(|(id, level)| Row {
                     skill: SkillName::new(graph, id),
                     level,
+                    shared: shared(id),
                 })
                 .collect();
             sort_by_family(graph, &mut rows, |row| row.skill.id);
@@ -78,8 +81,17 @@ impl SkillsView {
         };
         Self {
             choices: choices(graph, graph.skills()),
-            levels: rows(levels.iter().map(|(&id, &level)| (id, level)).collect()),
-            goal: rows(goal.iter().map(|req| (req.skill, req.level)).collect()),
+            levels: rows(
+                levels.iter().map(|(&id, &level)| (id, level)).collect(),
+                &|_| false,
+            ),
+            goal: rows(
+                goal.skills
+                    .iter()
+                    .map(|req| (req.skill, req.level))
+                    .collect(),
+                &|id| goal.shared.contains_key(&id),
+            ),
             errors,
         }
     }
@@ -186,9 +198,10 @@ async fn set_goal_skill(
 ) -> Result<Response, AppError> {
     let store = &state.store;
     let id = ProfileId::new(id);
+    let goal = selected_goal(store, id).await?;
     match form.requirement(&store.skill_graph().await?) {
         Ok(req) => {
-            store.set_goal_skill(id, req).await?;
+            store.set_goal_skill(goal, req).await?;
             Ok(to_profile(id))
         }
         Err(error) => {
@@ -206,7 +219,9 @@ async fn delete_goal_skill(
     Path((id, skill)): Path<(i64, u32)>,
 ) -> Result<Response, AppError> {
     let id = ProfileId::new(id);
-    store.delete_goal_skill(id, SkillId::new(skill)).await?;
+    store
+        .delete_goal_skill(selected_goal(&store, id).await?, SkillId::new(skill))
+        .await?;
     Ok(to_profile(id))
 }
 
@@ -302,9 +317,10 @@ mod tests {
     use axum::Router;
     use axum::http::StatusCode;
 
-    use crate::domain::{Level, ProfileDetails, ProfileId, Requirement, SkillId};
+    use crate::domain::{Level, ProfileId, Requirement, SkillId};
     use crate::store::Store;
-    use crate::web::test_support::{Reply, app, get, post, send};
+    use crate::store::test_support::profile_with_goal;
+    use crate::web::test_support::{Reply, app, get, goal, post, send};
 
     const JS: SkillId = SkillId::new(7);
     const TS: SkillId = SkillId::new(26);
@@ -312,8 +328,7 @@ mod tests {
 
     async fn with_profile() -> (Router, Store, ProfileId) {
         let (app, store) = app().await;
-        let details = ProfileDetails::new("Ana", 3, None).unwrap();
-        let id = store.create_profile(&details).await.unwrap();
+        let (id, _) = profile_with_goal(&store, "Ana").await;
         (app, store, id)
     }
 
@@ -360,13 +375,13 @@ mod tests {
         post_to(&app, id, "goal-skills", "skill=Node.js&level=advanced").await;
         let need = |skill, level| Requirement { skill, level };
         assert_eq!(
-            store.goal_skills(id).await.unwrap(),
+            store.goal_skills(goal(&store, id).await).await.unwrap(),
             [need(NODE, Level::Advanced)]
         );
 
         let reply = post_to(&app, id, &format!("goal-skills/{NODE}/delete"), "").await;
         assert_back_to_profile(&reply, id);
-        assert_eq!(store.goal_skills(id).await.unwrap(), []);
+        assert_eq!(store.goal_skills(goal(&store, id).await).await.unwrap(), []);
     }
 
     #[tokio::test]
@@ -399,7 +414,7 @@ mod tests {
             }
         }
         assert_eq!(store.levels(id).await.unwrap(), BTreeMap::new());
-        assert_eq!(store.goal_skills(id).await.unwrap(), []);
+        assert_eq!(store.goal_skills(goal(&store, id).await).await.unwrap(), []);
     }
 
     #[tokio::test]

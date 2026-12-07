@@ -26,6 +26,27 @@ impl fmt::Display for ProfileId {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct GoalId(i64);
+
+impl GoalId {
+    #[must_use]
+    pub const fn new(id: i64) -> Self {
+        Self(id)
+    }
+
+    #[must_use]
+    pub const fn get(self) -> i64 {
+        self.0
+    }
+}
+
+impl fmt::Display for GoalId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
 /// What the user is aiming for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GoalKind {
@@ -102,18 +123,24 @@ impl Goal {
     }
 }
 
+/// One of a profile's goals, as stored. Each goal has its own skills and path.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedGoal {
+    pub id: GoalId,
+    pub goal: Goal,
+}
+
 /// A profile's editable details. Only constructed through [`ProfileDetails::new`],
 /// so a value of this type is always valid.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProfileDetails {
     name: String,
     experience_years: u8,
-    goal: Option<Goal>,
 }
 
 impl ProfileDetails {
-    /// Trims the name and rejects it if empty. A profile may have no goal yet.
-    pub fn new(name: &str, experience_years: u8, goal: Option<Goal>) -> Result<Self, ProfileError> {
+    /// Trims the name and rejects it if empty.
+    pub fn new(name: &str, experience_years: u8) -> Result<Self, ProfileError> {
         let name = name.trim();
         if name.is_empty() {
             return Err(ProfileError::EmptyName);
@@ -124,7 +151,6 @@ impl ProfileDetails {
         Ok(Self {
             name: name.to_owned(),
             experience_years,
-            goal,
         })
     }
 
@@ -136,11 +162,6 @@ impl ProfileDetails {
     #[must_use]
     pub const fn experience_years(&self) -> u8 {
         self.experience_years
-    }
-
-    #[must_use]
-    pub const fn goal(&self) -> Option<&Goal> {
-        self.goal.as_ref()
     }
 }
 
@@ -176,26 +197,22 @@ mod tests {
     }
 
     #[test]
-    fn details_trim_the_name_and_allow_no_goal() {
-        let details = ProfileDetails::new(" Ada ", 0, None).unwrap();
+    fn details_trim_the_name() {
+        let details = ProfileDetails::new(" Ada ", 0).unwrap();
         assert_eq!(details.name(), "Ada");
         assert_eq!(details.experience_years(), 0);
-        assert_eq!(details.goal(), None);
     }
 
     #[test]
     fn details_reject_empty_name() {
-        assert_eq!(
-            ProfileDetails::new("  ", 3, None),
-            Err(ProfileError::EmptyName)
-        );
+        assert_eq!(ProfileDetails::new("  ", 3), Err(ProfileError::EmptyName));
     }
 
     #[test]
     fn details_reject_too_much_experience() {
-        assert!(ProfileDetails::new("Ada", MAX_EXPERIENCE_YEARS, None).is_ok());
+        assert!(ProfileDetails::new("Ada", MAX_EXPERIENCE_YEARS).is_ok());
         assert_eq!(
-            ProfileDetails::new("Ada", MAX_EXPERIENCE_YEARS + 1, None),
+            ProfileDetails::new("Ada", MAX_EXPERIENCE_YEARS + 1),
             Err(ProfileError::TooMuchExperience)
         );
     }

@@ -9,11 +9,13 @@ pub mod profile;
 pub mod progress;
 pub mod skill;
 
-pub use gap::{Gap, Reason, Requirement, analyse};
+pub use gap::{Gap, Reason, Requirement, analyse, with_shared};
 pub use graph::{GraphError, SkillGraph};
 pub use level::Level;
 pub use preset::{Preset, PresetError, Presets};
-pub use profile::{Goal, GoalKind, Profile, ProfileDetails, ProfileError, ProfileId};
+pub use profile::{
+    Goal, GoalId, GoalKind, Profile, ProfileDetails, ProfileError, ProfileId, SavedGoal,
+};
 pub use progress::{Change, Step, StepStatus};
 pub use skill::{Skill, SkillId};
 

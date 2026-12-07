@@ -1,5 +1,6 @@
 //! SQLite storage. The schema lives in `migrations/`, which run on connect.
 
+mod goals;
 mod path;
 mod profiles;
 mod settings;
@@ -93,7 +94,7 @@ impl Store {
 #[cfg(test)]
 pub(crate) mod test_support {
     use super::Store;
-    use crate::domain::SkillGraph;
+    use crate::domain::{Goal, GoalId, GoalKind, ProfileDetails, ProfileId, SkillGraph};
 
     /// An in-memory store seeded with the real taxonomy.
     pub async fn seeded() -> Store {
@@ -101,5 +102,13 @@ pub(crate) mod test_support {
         let taxonomy = SkillGraph::from_json(include_str!("../../data/skills.json")).unwrap();
         store.seed_skills(&taxonomy).await.unwrap();
         store
+    }
+
+    /// A new profile with one goal.
+    pub async fn profile_with_goal(store: &Store, name: &str) -> (ProfileId, GoalId) {
+        let details = ProfileDetails::new(name, 4).unwrap();
+        let profile = store.create_profile(&details).await.unwrap();
+        let goal = Goal::new(GoalKind::Stack, "Ship it").unwrap();
+        (profile, store.add_goal(profile, &goal).await.unwrap())
     }
 }

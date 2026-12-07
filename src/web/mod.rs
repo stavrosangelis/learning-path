@@ -3,6 +3,7 @@
 mod agent;
 mod custom_skills;
 mod error;
+mod goals;
 mod path;
 mod profiles;
 mod settings;
@@ -60,6 +61,7 @@ impl FromRef<AppState> for Arc<Presets> {
 pub fn router(store: Store, providers: Providers, presets: Presets) -> Router {
     Router::new()
         .merge(profiles::routes())
+        .merge(goals::routes())
         .merge(skills::routes())
         .merge(custom_skills::routes())
         .merge(path::routes())
@@ -151,6 +153,11 @@ pub(crate) mod test_support {
             location,
             body: String::from_utf8(bytes.to_vec()).unwrap(),
         }
+    }
+
+    /// The goal the profile page shows.
+    pub async fn goal(store: &Store, id: crate::domain::ProfileId) -> crate::domain::GoalId {
+        store.selected_goal(id).await.unwrap().unwrap().id
     }
 
     pub fn get(uri: &str) -> Request<Body> {

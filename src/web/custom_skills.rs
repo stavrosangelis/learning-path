@@ -350,7 +350,7 @@ mod tests {
     #[tokio::test]
     async fn a_skill_in_use_is_removed_only_after_a_yes() {
         let (app, store, _, axum) = with_custom().await;
-        let details = ProfileDetails::new("Ana", 3, None).unwrap();
+        let details = ProfileDetails::new("Ana", 3).unwrap();
         let id = store.create_profile(&details).await.unwrap();
         store.set_level(id, axum, Level::Beginner).await.unwrap();
 

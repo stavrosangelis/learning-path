@@ -1,18 +1,14 @@
-use std::collections::BTreeSet;
-
 use axum::Router;
 use axum::extract::{Path, State};
 use axum::response::Response;
 use axum::routing::post;
 
-use super::profiles::to_profile;
+use super::profiles::{GoalNeeds, selected_goal, to_profile};
 use super::skills::SkillName;
 use super::{AppError, AppState};
 use crate::domain::path::sort_by_family;
 use crate::domain::progress::{changes, next, order, replan};
-use crate::domain::{
-    Change, Gap, Level, ProfileId, Reason, SkillGraph, SkillId, Step, StepStatus, analyse,
-};
+use crate::domain::{Change, Gap, Level, ProfileId, Reason, SkillGraph, SkillId, Step, StepStatus};
 use crate::store::Store;
 
 pub(super) fn routes() -> Router<AppState> {
@@ -48,6 +44,8 @@ pub(super) struct StepView {
     pub done: bool,
     /// The first todo step: the one to work on now.
     pub is_next: bool,
+    /// Another of the profile's goals needs the skill: done here, done there.
+    pub shared: bool,
 }
 
 pub(super) enum ChangeView {
@@ -57,17 +55,24 @@ pub(super) enum ChangeView {
 }
 
 impl PathView {
-    /// `gaps` is a fresh gap analysis; `saved` is the stored path, in any order.
+    /// `gaps` is a fresh gap analysis of `goal`; `saved` is its stored path, in any order.
     pub(super) fn new(
         graph: &SkillGraph,
         gaps: Vec<Gap>,
         mut saved: Vec<Step>,
-        removed: &BTreeSet<SkillId>,
+        goal: &GoalNeeds,
     ) -> Self {
         order(graph, &mut saved);
         let replanned = replan(graph, &saved, gaps);
         let next = next(&saved).copied();
-        let view = |step: Step| StepView::new(graph, step, next == Some(step));
+        let view = |step: Step| {
+            StepView::new(
+                graph,
+                step,
+                next == Some(step),
+                goal.shared.contains_key(&step.skill),
+            )
+        };
         let changes = changes(graph, &saved, &replanned)
             .into_iter()
             .map(|change| match change {
@@ -79,7 +84,8 @@ impl PathView {
                 },
             })
             .collect();
-        let mut removed: Vec<_> = removed
+        let mut removed: Vec<_> = goal
+            .removed
             .iter()
             .map(|&id| SkillName::new(graph, id))
             .collect();
@@ -105,7 +111,7 @@ impl PathView {
 }
 
 impl StepView {
-    fn new(graph: &SkillGraph, step: Step, is_next: bool) -> Self {
+    fn new(graph: &SkillGraph, step: Step, is_next: bool, shared: bool) -> Self {
         Self {
             skill: SkillName::new(graph, step.skill),
             have: step.have,
@@ -116,23 +122,21 @@ impl StepView {
             },
             done: step.status == StepStatus::Done,
             is_next,
+            shared,
         }
     }
 }
 
-/// Replans the path from the profile's current skills and goal, and saves it.
+/// Replans the selected goal's path from the profile's current skills, and saves it.
 async fn apply(State(store): State<Store>, Path(id): Path<i64>) -> Result<Response, AppError> {
     let id = ProfileId::new(id);
-    store.profile(id).await?;
+    let goal = selected_goal(&store, id).await?;
     let graph = store.skill_graph().await?;
-    let gaps = analyse(
-        &graph,
-        &store.levels(id).await?,
-        &store.goal_skills(id).await?,
-        &store.removed_skills(id).await?,
-    )?;
-    let steps = replan(&graph, &store.path(id).await?, gaps);
-    store.save_path(id, &steps).await?;
+    let gaps = GoalNeeds::load(&store, goal)
+        .await?
+        .gaps(&graph, &store.levels(id).await?)?;
+    let steps = replan(&graph, &store.path(goal).await?, gaps);
+    store.save_path(goal, &steps).await?;
     Ok(to_profile(id))
 }
 
@@ -141,8 +145,9 @@ async fn complete(
     Path((id, skill, need)): Path<(i64, u32, String)>,
 ) -> Result<Response, AppError> {
     let id = ProfileId::new(id);
+    let goal = selected_goal(&store, id).await?;
     store
-        .complete_step(id, SkillId::new(skill), level(&need)?)
+        .complete_step(goal, SkillId::new(skill), level(&need)?)
         .await?;
     Ok(to_profile(id))
 }
@@ -152,8 +157,9 @@ async fn reopen(
     Path((id, skill, need)): Path<(i64, u32, String)>,
 ) -> Result<Response, AppError> {
     let id = ProfileId::new(id);
+    let goal = selected_goal(&store, id).await?;
     store
-        .reopen_step(id, SkillId::new(skill), level(&need)?)
+        .reopen_step(goal, SkillId::new(skill), level(&need)?)
         .await?;
     Ok(to_profile(id))
 }
@@ -168,7 +174,8 @@ async fn remove(
     Path((id, skill)): Path<(i64, u32)>,
 ) -> Result<Response, AppError> {
     let id = ProfileId::new(id);
-    store.remove_skill(id, SkillId::new(skill)).await?;
+    let goal = selected_goal(&store, id).await?;
+    store.remove_skill(goal, SkillId::new(skill)).await?;
     Ok(to_profile(id))
 }
 
@@ -177,7 +184,8 @@ async fn restore(
     Path((id, skill)): Path<(i64, u32)>,
 ) -> Result<Response, AppError> {
     let id = ProfileId::new(id);
-    store.restore_skill(id, SkillId::new(skill)).await?;
+    let goal = selected_goal(&store, id).await?;
+    store.restore_skill(goal, SkillId::new(skill)).await?;
     Ok(to_profile(id))
 }
 
@@ -188,9 +196,10 @@ mod tests {
     use axum::Router;
     use axum::http::StatusCode;
 
-    use crate::domain::{Level, ProfileDetails, ProfileId, Requirement, SkillId, StepStatus};
+    use crate::domain::{Level, ProfileId, Requirement, SkillId, StepStatus};
     use crate::store::Store;
-    use crate::web::test_support::{Reply, app, get, post, send};
+    use crate::store::test_support::profile_with_goal;
+    use crate::web::test_support::{Reply, app, get, goal, post, send};
 
     const JS: SkillId = SkillId::new(7);
     const TS: SkillId = SkillId::new(26);
@@ -199,14 +208,13 @@ mod tests {
 
     async fn with_profile() -> (Router, Store, ProfileId) {
         let (app, store) = app().await;
-        let details = ProfileDetails::new("Ana", 3, None).unwrap();
-        let id = store.create_profile(&details).await.unwrap();
+        let (id, _) = profile_with_goal(&store, "Ana").await;
         (app, store, id)
     }
 
     async fn need(store: &Store, id: ProfileId, skill: SkillId, level: Level) {
         store
-            .set_goal_skill(id, Requirement { skill, level })
+            .set_goal_skill(goal(store, id).await, Requirement { skill, level })
             .await
             .unwrap();
     }
@@ -344,7 +352,10 @@ mod tests {
         post_to(&app, id, &format!("path/{JS}/beginner/done")).await;
 
         need(&store, id, NEXT, Level::Advanced).await;
-        store.delete_goal_skill(id, TS).await.unwrap();
+        store
+            .delete_goal_skill(goal(&store, id).await, TS)
+            .await
+            .unwrap();
         let body = page(&app, id).await;
         let changes = preview(&body);
         assert!(changes.contains("Update the path"));
@@ -365,7 +376,7 @@ mod tests {
             steps(&body),
             ["JavaScript", "JavaScript", "Node.js", "Next.js"]
         );
-        let path = store.path(id).await.unwrap();
+        let path = store.path(goal(&store, id).await).await.unwrap();
         let done: Vec<_> = path
             .iter()
             .filter(|s| s.status == StepStatus::Done)
@@ -399,7 +410,7 @@ mod tests {
         let reply = post_to(&app, id, &format!("removed-skills/{NODE}")).await;
         assert_eq!(reply.status, StatusCode::SEE_OTHER);
         assert_eq!(
-            store.removed_skills(id).await.unwrap(),
+            store.removed_skills(goal(&store, id).await).await.unwrap(),
             BTreeSet::from([NODE])
         );
         let body = page(&app, id).await;
@@ -435,7 +446,13 @@ mod tests {
             let reply = post_to(&app, profile, &path).await;
             assert_eq!(reply.status, StatusCode::NOT_FOUND, "{profile}: {path}");
         }
-        assert!(store.removed_skills(id).await.unwrap().is_empty());
+        assert!(
+            store
+                .removed_skills(goal(&store, id).await)
+                .await
+                .unwrap()
+                .is_empty()
+        );
         assert_eq!(store.levels(id).await.unwrap(), BTreeMap::new());
     }
 }

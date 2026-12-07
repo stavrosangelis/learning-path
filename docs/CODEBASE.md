@@ -20,22 +20,24 @@ src/
     level.rs          ✅ Level enum (None < Beginner < Intermediate < Advanced)
     skill.rs          ✅ SkillId, Skill; IDs ≥ 100000 are custom skills
     graph.rs          ✅ SkillGraph: validation, lookups, checks for new custom skills
-    gap.rs            ✅ gap analysis: goal vs current levels → missing skills, with parents
+    gap.rs            ✅ gap analysis: goal vs current levels → missing skills, with parents; shared skills' levels
     path.rs           ✅ orders missing skills into a path, parents first
-    profile.rs        ✅ ProfileId, Goal (optional), ProfileDetails (validated), Profile
+    profile.rs        ✅ ProfileId, GoalId, Goal, SavedGoal, ProfileDetails (validated), Profile
     progress.rs       ✅ step status, what's next, replan (done steps survive) and its changes
     preset.rs         ✅ preset goals from data/presets.json, checked against the taxonomy; which one a goal matches
   store/              ✅ SQLite via sqlx; migrations run on connect
     mod.rs            ✅ Store (connect, in-memory for tests), StoreError
     profiles.rs       ✅ create, read, list, update, delete profiles
-    skills.rs         ✅ seeding, custom skills (add, edit, remove everywhere), loading the graph; levels, goal and removed skills
-    path.rs           ✅ the saved path; marking a step done or undoing it, with the level
-    suggestions.rs    ✅ the agent's open suggestion; accepting it (new skills + goal skills)
+    goals.rs          ✅ a profile's goals: add, reword, delete, select; skills its other goals share
+    skills.rs         ✅ seeding, custom skills (add, edit, remove everywhere), loading the graph; levels, a goal's skills and removed skills
+    path.rs           ✅ a goal's saved path; marking a step done or undoing it (in every goal that has it), with the level
+    suggestions.rs    ✅ a goal's open suggestion; accepting it (new skills + goal skills)
     settings.rs       ✅ app settings: the LLM provider picked on the settings page
   web/                ✅ HTTP: routes, handlers, the app error type; HTTP tests at the bottom of each file
     mod.rs            ✅ router (all routes + /static), render helpers, trailing-slash redirect, test helpers
     error.rs          ✅ AppError → HTTP response (404, 500; details logged, not shown)
-    profiles.rs       ✅ profile list, create, edit, delete; the profile page; form validation
+    profiles.rs       ✅ profile list, create, edit, delete; the profile page for the selected goal; form validation
+    goals.rs          ✅ goals on the edit page (add, reword, delete); picking the goal the profile page shows
     skills.rs         ✅ skill levels, goal skills and custom skills on the profile page
     custom_skills.rs  ✅ /skills page: add, rename, move and remove custom skills
     path.rs           ✅ learning path card: saved steps, changes preview and apply, done/undo, remove/restore

@@ -3,15 +3,15 @@ use std::collections::HashMap;
 use super::skills::insert_custom_skill;
 use super::{Store, StoreError};
 use crate::agent::{Source, Suggested, Suggestion};
-use crate::domain::{ProfileId, Requirement, SkillId};
+use crate::domain::{GoalId, Requirement, SkillId};
 
 type SuggestedRow = (Option<u32>, Option<String>, Option<String>, String);
 
 impl Store {
-    /// Saves the profile's suggestion, replacing any earlier one.
+    /// Saves the goal's suggestion, replacing any earlier one.
     pub async fn save_suggestion(
         &self,
-        profile: ProfileId,
+        goal: GoalId,
         suggestion: &Suggestion,
     ) -> Result<(), StoreError> {
         let (source, detail) = match &suggestion.source {
@@ -20,19 +20,17 @@ impl Store {
             Source::Preset { name } => ("preset", name),
         };
         let mut tx = self.pool.begin().await?;
-        sqlx::query("DELETE FROM suggestions WHERE profile_id = ?")
-            .bind(profile.get())
+        sqlx::query("DELETE FROM suggestions WHERE goal_id = ?")
+            .bind(goal.get())
             .execute(&mut *tx)
             .await?;
-        sqlx::query(
-            "INSERT INTO suggestions (profile_id, source, detail, notes) VALUES (?, ?, ?, ?)",
-        )
-        .bind(profile.get())
-        .bind(source)
-        .bind(detail)
-        .bind(suggestion.notes.join("\n"))
-        .execute(&mut *tx)
-        .await?;
+        sqlx::query("INSERT INTO suggestions (goal_id, source, detail, notes) VALUES (?, ?, ?, ?)")
+            .bind(goal.get())
+            .bind(source)
+            .bind(detail)
+            .bind(suggestion.notes.join("\n"))
+            .execute(&mut *tx)
+            .await?;
         for (position, skill) in (0_i64..).zip(&suggestion.skills) {
             let (id, name, parent, level) = match skill {
                 Suggested::Existing(req) => (Some(req.skill.get()), None, None, req.level),
@@ -44,10 +42,10 @@ impl Store {
             };
             sqlx::query(
                 "INSERT INTO suggested_skills
-                 (profile_id, position, skill_id, new_name, new_parent, level)
+                 (goal_id, position, skill_id, new_name, new_parent, level)
                  VALUES (?, ?, ?, ?, ?, ?)",
             )
-            .bind(profile.get())
+            .bind(goal.get())
             .bind(position)
             .bind(id)
             .bind(name)
@@ -60,15 +58,15 @@ impl Store {
         Ok(())
     }
 
-    /// The profile's open suggestion, if any, with each skill's position.
+    /// The goal's open suggestion, if any, with each skill's position.
     pub async fn suggestion(
         &self,
-        profile: ProfileId,
+        goal: GoalId,
     ) -> Result<Option<(Suggestion, Vec<i64>)>, StoreError> {
         let Some((source, detail, notes)) = sqlx::query_as::<_, (String, String, String)>(
-            "SELECT source, detail, notes FROM suggestions WHERE profile_id = ?",
+            "SELECT source, detail, notes FROM suggestions WHERE goal_id = ?",
         )
-        .bind(profile.get())
+        .bind(goal.get())
         .fetch_optional(&self.pool)
         .await?
         else {
@@ -82,9 +80,9 @@ impl Store {
         };
         let rows = sqlx::query_as::<_, (i64, Option<u32>, Option<String>, Option<String>, String)>(
             "SELECT position, skill_id, new_name, new_parent, level FROM suggested_skills
-             WHERE profile_id = ? ORDER BY position",
+             WHERE goal_id = ? ORDER BY position",
         )
-        .bind(profile.get())
+        .bind(goal.get())
         .fetch_all(&self.pool)
         .await?;
         let mut positions = Vec::with_capacity(rows.len());
@@ -104,10 +102,10 @@ impl Store {
         )))
     }
 
-    /// Forgets the profile's suggestion. Dismissing twice is not an error.
-    pub async fn delete_suggestion(&self, profile: ProfileId) -> Result<(), StoreError> {
-        sqlx::query("DELETE FROM suggestions WHERE profile_id = ?")
-            .bind(profile.get())
+    /// Forgets the goal's suggestion. Dismissing twice is not an error.
+    pub async fn delete_suggestion(&self, goal: GoalId) -> Result<(), StoreError> {
+        sqlx::query("DELETE FROM suggestions WHERE goal_id = ?")
+            .bind(goal.get())
             .execute(&self.pool)
             .await?;
         Ok(())
@@ -116,20 +114,20 @@ impl Store {
     /// Takes one skill out of the suggestion, and any new skill planned under it.
     pub async fn delete_suggested_skill(
         &self,
-        profile: ProfileId,
+        goal: GoalId,
         position: i64,
     ) -> Result<(), StoreError> {
         let mut tx = self.pool.begin().await?;
         let name: Option<String> = sqlx::query_scalar(
-            "DELETE FROM suggested_skills WHERE profile_id = ? AND position = ? RETURNING new_name",
+            "DELETE FROM suggested_skills WHERE goal_id = ? AND position = ? RETURNING new_name",
         )
-        .bind(profile.get())
+        .bind(goal.get())
         .bind(position)
         .fetch_one(&mut *tx)
         .await?;
         if let Some(name) = name {
-            sqlx::query("DELETE FROM suggested_skills WHERE profile_id = ? AND new_parent = ?")
-                .bind(profile.get())
+            sqlx::query("DELETE FROM suggested_skills WHERE goal_id = ? AND new_parent = ?")
+                .bind(goal.get())
                 .bind(name)
                 .execute(&mut *tx)
                 .await?;
@@ -143,17 +141,17 @@ impl Store {
     /// can sit under one created just before it. Skills the goal already lists
     /// keep their level. `NotFound` if there is no suggestion or a new skill's
     /// parent is gone; `Duplicate` if a new skill's name was taken meanwhile.
-    pub async fn accept_suggestion(&self, profile: ProfileId) -> Result<(), StoreError> {
+    pub async fn accept_suggestion(&self, goal: GoalId) -> Result<(), StoreError> {
         let mut tx = self.pool.begin().await?;
-        sqlx::query("SELECT 1 FROM suggestions WHERE profile_id = ?")
-            .bind(profile.get())
+        sqlx::query("SELECT 1 FROM suggestions WHERE goal_id = ?")
+            .bind(goal.get())
             .fetch_one(&mut *tx)
             .await?;
         let rows: Vec<SuggestedRow> = sqlx::query_as(
             "SELECT skill_id, new_name, new_parent, level FROM suggested_skills
-             WHERE profile_id = ? ORDER BY position",
+             WHERE goal_id = ? ORDER BY position",
         )
-        .bind(profile.get())
+        .bind(goal.get())
         .fetch_all(&mut *tx)
         .await?;
         let mut created: HashMap<String, SkillId> = HashMap::new();
@@ -183,17 +181,17 @@ impl Store {
                 }
             };
             sqlx::query(
-                "INSERT INTO goal_skills (profile_id, skill_id, level) VALUES (?, ?, ?)
-                 ON CONFLICT (profile_id, skill_id) DO NOTHING",
+                "INSERT INTO goal_skills (goal_id, skill_id, level) VALUES (?, ?, ?)
+                 ON CONFLICT (goal_id, skill_id) DO NOTHING",
             )
-            .bind(profile.get())
+            .bind(goal.get())
             .bind(req.skill.get())
             .bind(req.level.as_str())
             .execute(&mut *tx)
             .await?;
         }
-        sqlx::query("DELETE FROM suggestions WHERE profile_id = ?")
-            .bind(profile.get())
+        sqlx::query("DELETE FROM suggestions WHERE goal_id = ?")
+            .bind(goal.get())
             .execute(&mut *tx)
             .await?;
         tx.commit().await?;
@@ -220,17 +218,17 @@ fn suggested((id, name, parent, level): SuggestedRow) -> Result<Suggested, Store
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::{Level, ProfileDetails};
-    use crate::store::test_support::seeded;
+    use crate::domain::Level;
+    use crate::store::test_support::{profile_with_goal, seeded};
 
     const DOCKER: SkillId = SkillId::new(13);
     const JS: SkillId = SkillId::new(7);
 
-    async fn with_profile() -> (Store, ProfileId) {
+    /// A profile with one goal, and that goal.
+    async fn with_profile() -> (Store, GoalId) {
         let store = seeded().await;
-        let details = ProfileDetails::new("Ada", 4, None).unwrap();
-        let id = store.create_profile(&details).await.unwrap();
-        (store, id)
+        let (_, goal) = profile_with_goal(&store, "Ada").await;
+        (store, goal)
     }
 
     fn existing(skill: SkillId, level: Level) -> Suggested {
@@ -360,25 +358,24 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn dismissing_and_deleting_the_profile_forget_the_suggestion() {
-        let (store, id) = with_profile().await;
+    async fn dismissing_and_deleting_the_goal_forget_the_suggestion() {
+        let store = seeded().await;
+        let (profile, id) = profile_with_goal(&store, "Ada").await;
         store.save_suggestion(id, &suggestion()).await.unwrap();
         store.delete_suggestion(id).await.unwrap();
         store.delete_suggestion(id).await.unwrap();
         assert_eq!(store.suggestion(id).await.unwrap(), None);
 
         store.save_suggestion(id, &suggestion()).await.unwrap();
-        store.delete_profile(id).await.unwrap();
+        store.delete_goal(profile, id).await.unwrap();
         assert_eq!(store.suggestion(id).await.unwrap(), None);
     }
 
     #[tokio::test]
-    async fn a_suggestion_for_an_unknown_profile_is_not_found() {
+    async fn a_suggestion_for_an_unknown_goal_is_not_found() {
         let store = seeded().await;
         assert!(matches!(
-            store
-                .save_suggestion(ProfileId::new(42), &suggestion())
-                .await,
+            store.save_suggestion(GoalId::new(42), &suggestion()).await,
             Err(StoreError::NotFound)
         ));
     }
