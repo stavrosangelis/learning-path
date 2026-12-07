@@ -166,3 +166,179 @@ impl Store {
         Ok(shared)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::{GoalKind, ProfileDetails, Requirement};
+    use crate::store::test_support::{profile_with_goal, seeded};
+
+    const JS: SkillId = SkillId::new(7);
+    const DOCKER: SkillId = SkillId::new(13);
+
+    fn goal(text: &str) -> Goal {
+        Goal::new(GoalKind::Role, text).unwrap()
+    }
+
+    async fn need(store: &Store, goal: GoalId, skill: SkillId, level: Level) {
+        store
+            .set_goal_skill(goal, Requirement { skill, level })
+            .await
+            .unwrap();
+    }
+
+    async fn selected(store: &Store, profile: ProfileId) -> Option<GoalId> {
+        store
+            .selected_goal(profile)
+            .await
+            .unwrap()
+            .map(|saved| saved.id)
+    }
+
+    #[tokio::test]
+    async fn a_profile_without_goals_has_none_selected() {
+        let store = seeded().await;
+        let profile = store
+            .create_profile(&ProfileDetails::new("Ada", 2).unwrap())
+            .await
+            .unwrap();
+        assert_eq!(store.goals(profile).await.unwrap(), []);
+        assert_eq!(selected(&store, profile).await, None);
+    }
+
+    #[tokio::test]
+    async fn an_added_goal_is_listed_oldest_first_and_selected() {
+        let store = seeded().await;
+        let (profile, first) = profile_with_goal(&store, "Ada").await;
+        let second = store
+            .add_goal(profile, &goal("Data engineer"))
+            .await
+            .unwrap();
+        let goals = store.goals(profile).await.unwrap();
+        let ids: Vec<_> = goals.iter().map(|saved| saved.id).collect();
+        assert_eq!(ids, [first, second]);
+        assert_eq!(goals[1].goal, goal("Data engineer"));
+        assert_eq!(selected(&store, profile).await, Some(second));
+
+        store.select_goal(profile, first).await.unwrap();
+        assert_eq!(selected(&store, profile).await, Some(first));
+    }
+
+    #[tokio::test]
+    async fn only_the_profiles_own_goals_can_be_changed() {
+        let store = seeded().await;
+        let (ada, ada_goal) = profile_with_goal(&store, "Ada").await;
+        let (bo, bo_goal) = profile_with_goal(&store, "Bo").await;
+        let not_found = |result: Result<(), StoreError>| {
+            assert!(matches!(result, Err(StoreError::NotFound)), "{result:?}");
+        };
+        not_found(store.select_goal(ada, bo_goal).await);
+        not_found(store.update_goal(ada, bo_goal, &goal("Taken")).await);
+        not_found(store.delete_goal(ada, bo_goal).await);
+        not_found(store.select_goal(ada, GoalId::new(999)).await);
+        assert_eq!(selected(&store, ada).await, Some(ada_goal));
+        assert_eq!(store.goals(bo).await.unwrap()[0].goal.text(), "Ship it");
+    }
+
+    #[tokio::test]
+    async fn rewording_a_goal_keeps_its_skills() {
+        let store = seeded().await;
+        let (profile, id) = profile_with_goal(&store, "Ada").await;
+        need(&store, id, JS, Level::Beginner).await;
+        store
+            .update_goal(profile, id, &goal("Frontend"))
+            .await
+            .unwrap();
+        assert_eq!(
+            store.goals(profile).await.unwrap()[0].goal,
+            goal("Frontend")
+        );
+        assert_eq!(store.goal_skills(id).await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn deleting_the_selected_goal_selects_the_oldest_and_keeps_levels() {
+        let store = seeded().await;
+        let (profile, first) = profile_with_goal(&store, "Ada").await;
+        let second = store.add_goal(profile, &goal("Data")).await.unwrap();
+        need(&store, second, JS, Level::Advanced).await;
+        store.set_level(profile, JS, Level::Beginner).await.unwrap();
+
+        store.delete_goal(profile, second).await.unwrap();
+        assert_eq!(selected(&store, profile).await, Some(first));
+        assert_eq!(store.goal_skills(second).await.unwrap(), []);
+        assert_eq!(
+            store.levels(profile).await.unwrap(),
+            BTreeMap::from([(JS, Level::Beginner)])
+        );
+    }
+
+    #[tokio::test]
+    async fn shared_skills_are_other_goals_of_the_profile_at_their_highest_level() {
+        let store = seeded().await;
+        let (profile, id) = profile_with_goal(&store, "Ada").await;
+        let second = store.add_goal(profile, &goal("Two")).await.unwrap();
+        let third = store.add_goal(profile, &goal("Three")).await.unwrap();
+        let (_, other_profile) = profile_with_goal(&store, "Bo").await;
+        need(&store, id, JS, Level::Advanced).await;
+        need(&store, second, JS, Level::Beginner).await;
+        need(&store, third, JS, Level::Intermediate).await;
+        need(&store, other_profile, DOCKER, Level::Advanced).await;
+
+        assert_eq!(
+            store.shared_skills(id).await.unwrap(),
+            BTreeMap::from([(JS, Level::Intermediate)])
+        );
+        assert_eq!(
+            store.shared_skills(second).await.unwrap(),
+            BTreeMap::from([(JS, Level::Advanced)])
+        );
+        assert_eq!(
+            store.shared_skills(other_profile).await.unwrap(),
+            BTreeMap::new()
+        );
+    }
+
+    #[tokio::test]
+    async fn hiding_is_kept_per_goal_and_leaving_out_a_skill_shows_the_list() {
+        let store = seeded().await;
+        let (profile, id) = profile_with_goal(&store, "Ada").await;
+        let other = store.add_goal(profile, &goal("Two")).await.unwrap();
+        assert_eq!(store.hidden(id).await.unwrap(), Hidden::default());
+
+        store
+            .hide_changes(id, "+7:none:beginner:goal")
+            .await
+            .unwrap();
+        store.hide_left_out(id).await.unwrap();
+        let hidden = Hidden {
+            changes: Some("+7:none:beginner:goal".into()),
+            left_out: true,
+        };
+        assert_eq!(store.hidden(id).await.unwrap(), hidden);
+        assert_eq!(store.hidden(other).await.unwrap(), Hidden::default());
+
+        store.remove_skill(id, JS).await.unwrap();
+        assert_eq!(
+            store.hidden(id).await.unwrap(),
+            Hidden {
+                left_out: false,
+                ..hidden
+            }
+        );
+
+        let missing = GoalId::new(999);
+        assert!(matches!(
+            store.hidden(missing).await,
+            Err(StoreError::NotFound)
+        ));
+        assert!(matches!(
+            store.hide_left_out(missing).await,
+            Err(StoreError::NotFound)
+        ));
+        assert!(matches!(
+            store.hide_changes(missing, "").await,
+            Err(StoreError::NotFound)
+        ));
+    }
+}
