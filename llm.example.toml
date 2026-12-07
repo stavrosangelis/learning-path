@@ -11,7 +11,8 @@
 # lists every provider here and can pick another one.
 active = "ollama"
 
-# Seconds before an LLM call is abandoned and the fallback takes over.
+# Seconds before an LLM call is abandoned and the fallback takes over. A rate
+# limit or server error is retried once within this time.
 timeout_secs = 45
 
 # ---------------------------------------------------------------------------

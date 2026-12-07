@@ -15,7 +15,7 @@ git log --oneline -- .worklog/README.md
 | Interface (API, CLI, UI, other) | Web UI |
 | Coding agent(s) and model(s) | Claude Code, Claude Opus 5.5 |
 | LLM used in the agent feature | Local (Ollama / LM Studio, qwen3 14B) through an OpenAI-compatible API; an Anthropic entry is accepted in `llm.toml` but not called yet |
-| Extensions built, if any | Custom skills page, several goals per profile, preset goals, model picker, hiding the replan preview and left-out skills, demo data |
+| Extensions built, if any | AI retry and pause, custom skills page, several goals per profile, preset goals, model picker, hiding the replan preview and left-out skills, demo data |
 
 ## Decisions
 
@@ -166,6 +166,13 @@ git log --oneline -- .worklog/README.md
 - **Why:** The demo video shows all five capabilities without setting them up by hand, and seeding never mixes with real data.
 - **Options considered:** a seed command; seed on every start when empty; a SQL file; a JSON file of demo data.
 - **Agent's role:** The agent proposed an opt-in seed command and I agreed; the agent chose the demo content, the refusal on a non-empty database and data in code, checked by the compiler and by tests.
+
+### D20. Retry once, then pause the AI after repeated failures
+- **When:** day 6 · **Area:** agent
+- **Choice:** A wrapper around any LLM client: a rate limit or server error is retried once after 1 s, both tries within the one timeout; after 3 failed calls in a row, calls stop for 60 s and the fallback says the AI is paused and for how long. A success resets the count. The wrapper keeps its state in memory, per provider.
+- **Why:** A brief overload often passes in a second; a down provider made every click wait for it to fail. A wrapper behind the same trait leaves the clients and the agent unchanged.
+- **Options considered:** retries inside the client; a wrapper; honouring `Retry-After`; storing the pause in SQLite.
+- **Agent's role:** The agent proposed it as an extension that strengthens the failure handling and chose the numbers; I picked it from its list.
 
 ## Anything else
 

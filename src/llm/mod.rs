@@ -2,6 +2,7 @@
 
 mod config;
 mod openai;
+mod resilient;
 
 use std::fmt::Debug;
 use std::future::Future;
@@ -10,6 +11,7 @@ use std::sync::Arc;
 
 pub use config::{Entry, Providers};
 pub use openai::OpenAiCompatible;
+pub use resilient::Resilient;
 
 /// A boxed future, so [`Llm`] can be used as a trait object.
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -43,6 +45,8 @@ pub enum LlmError {
     BadReply,
     #[error("the AI returned an empty answer")]
     Empty,
+    #[error("the AI is paused for {0} s after failing several times in a row")]
+    Paused(u64),
 }
 
 /// The LLM the app uses, or why there is none.

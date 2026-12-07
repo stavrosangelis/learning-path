@@ -284,6 +284,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn after_repeated_failures_the_ai_is_paused_without_calling_it() {
+        let (app, store, server) = with_ai(ResponseTemplate::new(404)).await;
+        let id = profile(&store, Some("Ship it with Docker")).await;
+        for _ in 0..4 {
+            post_to(&app, id, "suggestion").await;
+        }
+        let body = page(&app, id).await;
+        assert!(body.contains(
+            "The AI wasn't used, because the AI is paused for 60 s after failing several times in a row."
+        ));
+        assert!(body.contains(">Docker"));
+        assert_eq!(server.received_requests().await.unwrap().len(), 3);
+    }
+
+    #[tokio::test]
     async fn without_a_goal_there_is_nothing_to_suggest_for() {
         let (app, store, _server) = with_ai(answer(&json!({}))).await;
         let id = profile(&store, None).await;

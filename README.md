@@ -12,9 +12,9 @@ Build a learning path into an unfamiliar stack: record your skill profile and go
 | Gap analysis | The profile page compares the selected goal's skills with your levels against the skill graph; missing parents are pulled in. Add or change goal skills, or leave a skill out of the path and restore it. |
 | Learning path | The missing skills in learning order (parents first, each family together), each with have → need and why it's there. |
 | Progress check | Mark a step done (your level rises) or undo it; the page shows what's next. When skills or the goal change, it previews the replan (added, dropped, changed steps) and applies it on one click; done steps survive. |
-| Agent feature | **Suggest skills** turns the goal's text into skills to learn, from an LLM if one is set up. Its answer is checked against the skill graph; on a timeout, error or unusable answer, a fallback answers instead, and the page says which one did and why. Nothing changes until you accept. |
+| Agent feature | **Suggest skills** turns the goal's text into skills to learn, from an LLM if one is set up. Its answer is checked against the skill graph; on a timeout, error or unusable answer, a fallback answers instead, and the page says which one did and why. A rate limit or server error is retried once; after 3 failures in a row the AI is paused for a minute. Nothing changes until you accept. |
 
-Beyond the five: custom skills (added on the profile page; renamed, moved or removed on **Skills**), several goals per profile with shared skills learned once, preset goals, a model picker in **Settings**, hiding the replan preview and the left-out skills, and demo data.
+Beyond the five: retry and pause for a failing AI, custom skills (added on the profile page; renamed, moved or removed on **Skills**), several goals per profile with shared skills learned once, preset goals, a model picker in **Settings**, hiding the replan preview and the left-out skills, and demo data.
 
 ## Run it locally
 
@@ -70,7 +70,7 @@ cargo fmt --all --check
 ```
 
 - **Domain** (`src/domain/`): unit tests next to the code, plus `proptest` for the path's invariants (parents before children, done steps survive a replan).
-- **LLM client and agent**: `wiremock` stands in for the model server (timeout, HTTP 429 and 5xx, a reply that isn't chat JSON, an empty answer, no server). The agent's tests cover answers it can't use (not JSON, unknown skills or levels); each case ends in the fallback, with its reason on the page.
+- **LLM client and agent**: `wiremock` stands in for the model server (timeout, HTTP 429 and 5xx, a reply that isn't chat JSON, an empty answer, no server); the retry and pause run on a paused clock. The agent's tests cover answers it can't use (not JSON, unknown skills or levels); each case ends in the fallback, with its reason on the page.
 - **Storage and HTTP**: store functions and every route through `tower::ServiceExt::oneshot`, each test on its own in-memory SQLite.
 
 CI (`.github/workflows/ci.yml`) runs the same checks on every push.

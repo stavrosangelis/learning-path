@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use serde::Deserialize;
 
-use super::{Llm, OpenAiCompatible, Provider};
+use super::{Llm, OpenAiCompatible, Provider, Resilient};
 
 /// `llm.toml`; see `llm.example.toml`.
 #[derive(Deserialize)]
@@ -98,7 +98,10 @@ impl Providers {
             .into_iter()
             .map(|(name, config)| match config {
                 ProviderConfig::OpenaiCompatible { base_url, model } => Entry {
-                    llm: Some(Arc::new(OpenAiCompatible::new(&base_url, &model, timeout))),
+                    llm: Some(Arc::new(Resilient::new(
+                        OpenAiCompatible::new(&base_url, &model, timeout),
+                        timeout,
+                    ))),
                     name,
                     model,
                 },

@@ -47,6 +47,7 @@ src/
   llm/                ✅ the LLM: trait, errors, the provider in use
     config.rs         ✅ Providers: the list in llm.toml (never logs or shows its contents), selection
     openai.rs         ✅ OpenAI-compatible client (Ollama, LM Studio): async-openai's chat types, our timeout and errors
+    resilient.rs      ✅ wraps any client: one retry on 429/5xx, a 60 s pause after 3 failures in a row
   agent/              ✅ the agent feature: goal text → suggested goal skills
     mod.rs            ✅ suggest(): prompt, LLM call, fallback on any failure; MAX_* limits
     reply.rs          ✅ reads the LLM's JSON and keeps only what fits the skill graph
