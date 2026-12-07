@@ -41,7 +41,7 @@ src/
     goals.rs          ✅ goals on the edit page (add, reword, delete); picking the goal the profile page shows
     skills.rs         ✅ skill levels, goal skills and custom skills on the profile page
     custom_skills.rs  ✅ /skills page: add, rename, move and remove custom skills
-    path.rs           ✅ learning path card: saved steps, changes preview and apply, done/undo, remove/restore
+    path.rs           ✅ learning path card: saved steps, changes preview and apply, done/undo, remove/restore; Markdown export
     agent.rs          ✅ suggest (AI, else the fallback), accept, dismiss; the suggestion on the profile page
     settings.rs       ✅ settings page: pick the LLM provider from llm.toml
   llm/                ✅ the LLM: trait, errors, the provider in use
@@ -53,7 +53,7 @@ src/
     reply.rs          ✅ reads the LLM's JSON and keeps only what fits the skill graph
     fallback.rs       ✅ deterministic: skill names found in the goal text
 migrations/           ✅ database schema as numbered .sql files (never edit one that has run)
-templates/            ✅ HTML pages (askama, Jinja-like syntax) styled with Tailwind + daisyUI classes; base.html is the layout
+templates/            ✅ HTML pages (askama, Jinja-like syntax) styled with Tailwind + daisyUI classes; base.html is the layout; path.md is the Markdown export
 static/               ✅ served as-is: app.css (generated, committed) and htmx.min.js (htmx 2.0.11, saved locally so the app works offline)
 styles/               ✅ app.css, the Tailwind source of static/app.css; daisyui.mjs (daisyUI 5.8.3 plugin)
 scripts/css.sh        ✅ builds static/app.css with the Tailwind standalone CLI (no Node); --watch, --check

@@ -10,11 +10,11 @@ Build a learning path into an unfamiliar stack: record your skill profile and go
 |---|---|
 | Skill profile | **Profiles**: name, years of experience, current skill levels, and one or more goals (a role, a project or a stack, in your own words). |
 | Gap analysis | The profile page compares the selected goal's skills with your levels against the skill graph; missing parents are pulled in. Add or change goal skills, or leave a skill out of the path and restore it. |
-| Learning path | The missing skills in learning order (parents first, each family together), each with have → need and why it's there. |
+| Learning path | The missing skills in learning order (parents first, each family together), each with have → need and why it's there. **Download (Markdown)** saves it as a checklist (`/profiles/{id}/path.md`). |
 | Progress check | Mark a step done (your level rises) or undo it; the page shows what's next. When skills or the goal change, it previews the replan (added, dropped, changed steps) and applies it on one click; done steps survive. |
 | Agent feature | **Suggest skills** turns the goal's text into skills to learn, from an LLM if one is set up. Its answer is checked against the skill graph; on a timeout, error or unusable answer, a fallback answers instead, and the page says which one did and why. A rate limit or server error is retried once; after 3 failures in a row the AI is paused for a minute. Nothing changes until you accept. |
 
-Beyond the five: retry and pause for a failing AI, custom skills (added on the profile page; renamed, moved or removed on **Skills**), several goals per profile with shared skills learned once, preset goals, a model picker in **Settings**, hiding the replan preview and the left-out skills, and demo data.
+Beyond the five: retry and pause for a failing AI, the path as a Markdown file, custom skills (added on the profile page; renamed, moved or removed on **Skills**), several goals per profile with shared skills learned once, preset goals, a model picker in **Settings**, hiding the replan preview and the left-out skills, and demo data.
 
 ## Run it locally
 

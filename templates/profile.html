@@ -147,6 +147,7 @@
       <p class="text-sm opacity-70">
         {{ path.done }} of {{ path.steps.len() }} done
         {% if let Some(next) = path.next() %}· Next: <strong>{{ next }}</strong>{% else %}· All done 🎉{% endif %}
+        · <a class="link" href="/profiles/{{ profile.id }}/path.md" download hx-boost="false">Download (Markdown)</a>
       </p>
       {% endif %}
     </div>

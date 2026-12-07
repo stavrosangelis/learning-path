@@ -15,7 +15,7 @@ git log --oneline -- .worklog/README.md
 | Interface (API, CLI, UI, other) | Web UI |
 | Coding agent(s) and model(s) | Claude Code, Claude Opus 5.5 |
 | LLM used in the agent feature | Local (Ollama / LM Studio, qwen3 14B) through an OpenAI-compatible API; an Anthropic entry is accepted in `llm.toml` but not called yet |
-| Extensions built, if any | AI retry and pause, custom skills page, several goals per profile, preset goals, model picker, hiding the replan preview and left-out skills, demo data |
+| Extensions built, if any | AI retry and pause, Markdown export of the path, custom skills page, several goals per profile, preset goals, model picker, hiding the replan preview and left-out skills, demo data |
 
 ## Decisions
 
@@ -173,6 +173,13 @@ git log --oneline -- .worklog/README.md
 - **Why:** A brief overload often passes in a second; a down provider made every click wait for it to fail. A wrapper behind the same trait leaves the clients and the agent unchanged.
 - **Options considered:** retries inside the client; a wrapper; honouring `Retry-After`; storing the pause in SQLite.
 - **Agent's role:** The agent proposed it as an extension that strengthens the failure handling and chose the numbers; I picked it from its list.
+
+### D21. The learning path as a Markdown file
+- **When:** day 6 · **Area:** UI
+- **Choice:** "Download (Markdown)" next to the path's progress serves the selected goal's saved path as a numbered checklist: done steps ticked, have → need, why each step is there, and what's next. It is rendered from the page's own path view with an askama text template.
+- **Why:** A path is worth keeping outside the app: in notes, an issue or a pull request. Markdown reads well as plain text and renders as a checklist on GitHub.
+- **Options considered:** Markdown; JSON; CSV; a printable page.
+- **Agent's role:** The agent proposed it with the AI retry as small extensions that show well on video; I picked both. The agent chose the format and reusing the path view.
 
 ## Anything else
 

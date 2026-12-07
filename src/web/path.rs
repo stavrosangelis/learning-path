@@ -1,7 +1,9 @@
+use askama::Template;
 use axum::Router;
 use axum::extract::{Path, State};
-use axum::response::Response;
-use axum::routing::post;
+use axum::http::header;
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
 
 use super::profiles::{GoalNeeds, selected_goal, to_profile};
 use super::skills::SkillName;
@@ -9,13 +11,15 @@ use super::{AppError, AppState};
 use crate::domain::path::sort_by_family;
 use crate::domain::progress::{changes, fingerprint, next, order, replan};
 use crate::domain::{
-    Change, Gap, GoalId, Level, ProfileId, Reason, SkillGraph, SkillId, Step, StepStatus,
+    Change, Gap, GoalId, Level, Profile, ProfileId, Reason, SavedGoal, SkillGraph, SkillId, Step,
+    StepStatus,
 };
 use crate::store::{Hidden, Store};
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/profiles/{id}/path", post(apply))
+        .route("/profiles/{id}/path.md", get(export))
         .route("/profiles/{id}/path/changes/hide", post(hide_changes))
         .route("/profiles/{id}/path/{skill}/{need}/done", post(complete))
         .route("/profiles/{id}/path/{skill}/{need}/undo", post(reopen))
@@ -167,6 +171,43 @@ impl Replan {
     }
 }
 
+/// The selected goal's saved path, as a Markdown checklist to keep or share.
+#[derive(Template)]
+#[template(path = "path.md")]
+struct Export {
+    profile: Profile,
+    goal: SavedGoal,
+    path: PathView,
+}
+
+async fn export(State(store): State<Store>, Path(id): Path<i64>) -> Result<Response, AppError> {
+    let id = ProfileId::new(id);
+    let profile = store.profile(id).await?;
+    let goal = store.selected_goal(id).await?.ok_or(AppError::NotFound)?;
+    let graph = store.skill_graph().await?;
+    let needs = GoalNeeds::load(&store, goal.id).await?;
+    let gaps = needs.gaps(&graph, &store.levels(id).await?)?;
+    let saved = store.path(goal.id).await?;
+    let path = PathView::new(&graph, gaps, saved, &needs, &Hidden::default());
+    let text = Export {
+        profile,
+        goal,
+        path,
+    }
+    .render()?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "text/markdown; charset=utf-8"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"learning-path.md\"",
+            ),
+        ],
+        text,
+    )
+        .into_response())
+}
+
 /// Saves the selected goal's replan.
 async fn apply(State(store): State<Store>, Path(id): Path<i64>) -> Result<Response, AppError> {
     let id = ProfileId::new(id);
@@ -254,7 +295,8 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     use axum::Router;
-    use axum::http::StatusCode;
+    use axum::http::{StatusCode, header};
+    use tower::ServiceExt;
 
     use crate::domain::{Level, ProfileId, Requirement, SkillId, StepStatus};
     use crate::store::Store;
@@ -581,5 +623,66 @@ mod tests {
                 .is_empty()
         );
         assert_eq!(store.levels(id).await.unwrap(), BTreeMap::new());
+    }
+
+    async fn export(app: &Router, id: ProfileId) -> Reply {
+        send(app, get(&format!("/profiles/{id}/path.md"))).await
+    }
+
+    #[tokio::test]
+    async fn the_saved_path_downloads_as_a_markdown_checklist() {
+        let (app, store, id) = with_profile().await;
+        need(&store, id, TS, Level::Intermediate).await;
+        apply(&app, id).await;
+        post_to(&app, id, "path/26/intermediate/done").await;
+
+        let response = app
+            .clone()
+            .oneshot(get(&format!("/profiles/{id}/path.md")))
+            .await
+            .unwrap();
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            "text/markdown; charset=utf-8"
+        );
+        assert_eq!(
+            response.headers()[header::CONTENT_DISPOSITION],
+            "attachment; filename=\"learning-path.md\""
+        );
+        assert_eq!(
+            export(&app, id).await.body,
+            "# Learning path: Ship it\n\n\
+             Ana · stack goal · 1 of 2 steps done · Next: JavaScript\n\n\
+             1. [ ] **JavaScript**: none → intermediate, needed for TypeScript\n\
+             2. [x] **TypeScript** (JavaScript): none → intermediate, your goal needs it\n"
+        );
+        assert!(page(&app, id).await.contains(&format!(
+            "href=\"/profiles/{id}/path.md\" download hx-boost=\"false\""
+        )));
+    }
+
+    #[tokio::test]
+    async fn without_a_saved_path_the_export_says_so_and_the_page_has_no_link() {
+        let (app, store, id) = with_profile().await;
+        need(&store, id, TS, Level::Intermediate).await;
+        let reply = export(&app, id).await;
+        assert_eq!(reply.status, StatusCode::OK);
+        assert!(
+            reply
+                .body
+                .starts_with("# Learning path: Ship it\n\nAna · stack goal\n\n")
+        );
+        assert!(reply.body.contains("No saved path yet"));
+        assert!(!page(&app, id).await.contains("path.md"));
+    }
+
+    #[tokio::test]
+    async fn the_export_of_an_unknown_profile_or_one_without_a_goal_is_not_found() {
+        let (app, store) = app().await;
+        let details = crate::domain::ProfileDetails::new("Bo", 2).unwrap();
+        let no_goal = store.create_profile(&details).await.unwrap();
+        for id in [no_goal, ProfileId::new(99)] {
+            assert_eq!(export(&app, id).await.status, StatusCode::NOT_FOUND, "{id}");
+        }
     }
 }
