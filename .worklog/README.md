@@ -176,5 +176,13 @@ git log --oneline -- .worklog/README.md
 - **Options considered:** goal in every URL; selection stored on the profile. Carry old data over, or start the profile tables empty.
 - **Agent's role:** I asked for goal buckets with one goal shown at a time, a path per goal and a shared marker, and agreed to the agent's highest-level rule for shared skills. The agent chose the stored selection, and the empty rebuild where I left it open.
 
+### D17. One suggest button; presets only through the goal text
+
+- **When:** day 6 · **Area:** agent, UI
+- **Choice:** The preset picker and its suggestion source go; one suggest button sits with its suggestion under the goal picker. It reads "✨ Suggest skills (AI)" with a model, else "Suggest skills", which runs the fallback: the goal's matching preset, then skill names in the goal. A new migration deletes stored preset suggestions; the old CHECK still allows the value.
+- **Why:** With several goals, a suggestion belongs to the selected goal, so it should come from that goal's text, not from a separate pick. One button means one action. Preset goal texts are still offered on the edit form, so a preset is one pick away.
+- **Options considered:** keep the picker beside the button; drop it. Rebuild the table to tighten the CHECK, or only delete the rows.
+- **Agent's role:** I proposed dropping the picker and one button under the goal picker; the agent agreed, and chose deleting the rows over a table rebuild.
+
 ## Anything else
 

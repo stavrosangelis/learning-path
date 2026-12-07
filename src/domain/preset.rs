@@ -90,12 +90,6 @@ impl Presets {
         self.0.iter()
     }
 
-    /// The preset with this name, ignoring case and surrounding whitespace.
-    #[must_use]
-    pub fn get(&self, name: &str) -> Option<&Preset> {
-        self.0.iter().find(|p| name_key(&p.name) == name_key(name))
-    }
-
     /// The preset a goal was written from: its text is the preset's goal or
     /// name, ignoring case and surrounding whitespace.
     #[must_use]
@@ -178,15 +172,13 @@ mod tests {
     }
 
     #[test]
-    fn finds_presets_by_name_or_goal_ignoring_case() {
+    fn matches_a_goal_by_preset_name_or_goal_ignoring_case() {
         let json = format!(
             "[{}]",
             preset("Backend", r#"[{"skill": "Docker", "level": "beginner"}]"#)
         );
         let presets = Presets::from_json(&json, &taxonomy()).unwrap();
-        assert_eq!(presets.get(" backend ").unwrap().name, "Backend");
-        assert!(presets.get("Frontend").is_none());
-        for text in ["ship apis", "BACKEND"] {
+        for text in ["ship apis", " BACKEND "] {
             let goal = Goal::new(GoalKind::Stack, text).unwrap();
             assert_eq!(presets.matching(&goal).unwrap().name, "Backend", "{text}");
         }

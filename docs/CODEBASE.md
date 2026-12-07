@@ -41,7 +41,7 @@ src/
     skills.rs         ✅ skill levels, goal skills and custom skills on the profile page
     custom_skills.rs  ✅ /skills page: add, rename, move and remove custom skills
     path.rs           ✅ learning path card: saved steps, changes preview and apply, done/undo, remove/restore
-    agent.rs          ✅ suggest (AI or preset), accept, dismiss; the suggestion on the profile page
+    agent.rs          ✅ suggest (AI, else the fallback), accept, dismiss; the suggestion on the profile page
     settings.rs       ✅ settings page: pick the LLM provider from llm.toml
   llm/                ✅ the LLM: trait, errors, the provider in use
     config.rs         ✅ Providers: the list in llm.toml (never logs or shows its contents), selection

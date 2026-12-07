@@ -28,10 +28,6 @@ pub enum Source {
     Fallback {
         reason: String,
     },
-    /// A preset the user picked, by name.
-    Preset {
-        name: String,
-    },
 }
 
 /// Goal skills to add, for the user to accept or not.
@@ -113,18 +109,6 @@ pub async fn suggest(
         source: Source::Fallback { reason },
         skills,
         notes: std::iter::once(how).chain(notes).collect(),
-    }
-}
-
-/// The preset's skills as a suggestion, for the user to accept or trim.
-#[must_use]
-pub fn from_preset(preset: &Preset, goal_skills: &[Requirement]) -> Suggestion {
-    Suggestion {
-        source: Source::Preset {
-            name: preset.name.clone(),
-        },
-        skills: preset_skills(preset, goal_skills),
-        notes: Vec::new(),
     }
 }
 
@@ -301,16 +285,6 @@ mod tests {
         assert_eq!(
             suggestion.notes,
             ["Skills from the preset “DevOps engineer”, which matches your goal."]
-        );
-        assert_eq!(
-            from_preset(preset, &listed),
-            Suggestion {
-                source: Source::Preset {
-                    name: "DevOps engineer".into()
-                },
-                skills: expected,
-                notes: Vec::new(),
-            }
         );
     }
 

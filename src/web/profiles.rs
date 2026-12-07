@@ -46,10 +46,8 @@ struct ProfilePage {
     goal: Option<SavedGoal>,
     skills: SkillsView,
     path: PathView,
-    /// A provider is configured; without one only presets are offered.
+    /// A provider is configured, so the suggest button asks the AI.
     ai_on: bool,
-    /// Preset names, to pick from.
-    presets: Vec<String>,
     suggestion: Option<SuggestionView>,
 }
 
@@ -252,7 +250,6 @@ pub(super) async fn profile_page(
         goals: store.goals(id).await?,
         goal,
         ai_on: matches!(state.llm().await?, Provider::Ready(_)),
-        presets: state.presets.iter().map(|p| p.name.clone()).collect(),
         suggestion: suggestion
             .map(|(suggestion, positions)| SuggestionView::new(&graph, suggestion, &positions)),
         path: PathView::new(&graph, gaps, saved, &needs),

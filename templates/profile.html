@@ -67,31 +67,19 @@
     </form>
     {% if goals.len() > 1 %}<p class="text-xs opacity-60">The rest of the page is about this goal. Skills marked shared are learned once for all your goals.</p>{% endif %}
     {% endif %}
-  </div>
-</section>
 
-{% if goal.is_some() %}
-<section class="card bg-base-100 shadow-sm">
-  <div class="card-body">
-    <h2 class="card-title">Skills for your goal</h2>
-    {% if ai_on && suggestion.is_none() %}
-    <p class="text-sm opacity-70">The agent reads your goal and suggests skills for it. Nothing changes until you accept.</p>
-    {% endif %}
-    {# One form, so the two buttons sit together; the AI one posts elsewhere and needs no preset. #}
-    <form method="post" action="/profiles/{{ profile.id }}/suggestion/preset" class="flex flex-wrap gap-2">
-      <select class="select select-sm min-w-48 flex-1" name="preset" aria-label="Preset goal" required>
-        <option value="" disabled selected>Pick a preset goal…</option>
-        {% for preset in presets %}<option>{{ preset }}</option>{% endfor %}
-      </select>
-      <div class="join">
-        <button class="btn btn-sm join-item tooltip" type="submit" data-tip="Suggests the skills of the preset goal you picked.">Suggest skills (presets)</button>
-        {% if ai_on %}
-        <button class="btn btn-secondary btn-sm join-item tooltip" type="submit" formaction="/profiles/{{ profile.id }}/suggestion" formnovalidate data-tip="The AI reads your goal and suggests the skills it needs.">
-          <span class="loading loading-spinner loading-xs hidden in-[.htmx-request]:inline-block"></span>
-          ✨ Suggest skills (AI)
-        </button>
-        {% endif %}
-      </div>
+    {% if goal.is_some() %}
+    <form method="post" action="/profiles/{{ profile.id }}/suggestion" class="flex flex-col items-start gap-2">
+      {% if ai_on %}
+      {% if suggestion.is_none() %}<p class="text-sm opacity-70">The AI reads your goal and suggests the skills it needs. Nothing changes until you accept.</p>{% endif %}
+      <button class="btn btn-secondary btn-sm" type="submit">
+        <span class="loading loading-spinner loading-xs hidden in-[.htmx-request]:inline-block"></span>
+        ✨ Suggest skills (AI)
+      </button>
+      {% else %}
+      {% if suggestion.is_none() %}<p class="text-sm opacity-70">Suggests the skills of the preset goal yours matches, else the skills your goal names. Nothing changes until you accept.</p>{% endif %}
+      <button class="btn btn-sm" type="submit">Suggest skills</button>
+      {% endif %}
     </form>
     {% if let Some(error) = skills.errors.suggestion %}<div role="alert" class="alert alert-error alert-soft text-sm">{{ error }}</div>{% endif %}
 
@@ -103,11 +91,8 @@
       {% if let Some(reason) = suggestion.fallback %}
       <p class="text-sm"><span class="badge badge-warning badge-sm">Fallback</span> The AI wasn't used, because {{ reason }}.</p>
       {% endif %}
-      {% if let Some(preset) = suggestion.preset %}
-      <p class="text-sm"><span class="badge badge-info badge-sm">Preset</span> The skills of “{{ preset }}”.</p>
-      {% endif %}
       {% if suggestion.skills.is_empty() %}
-      <p class="text-sm opacity-70">{% if suggestion.model.is_some() %}Nothing new: the goal already lists the skills the AI suggested.{% else if suggestion.preset.is_some() %}Nothing new: the goal already lists the preset's skills.{% else %}No skills to suggest. Add them by hand below, or change the goal and try again.{% endif %}</p>
+      <p class="text-sm opacity-70">{% if suggestion.model.is_some() %}Nothing new: the goal already lists the skills the AI suggested.{% else %}No skills to suggest. Add them by hand below, or change the goal and try again.{% endif %}</p>
       {% endif %}
       <ul>
         {% for skill in suggestion.skills %}
@@ -136,9 +121,9 @@
       </div>
     </div>
     {% endif %}
+    {% endif %}
   </div>
 </section>
-{% endif %}
 
 <datalist id="skill-choices">
   {% for choice in skills.choices %}

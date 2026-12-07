@@ -22,7 +22,7 @@ Then open http://127.0.0.1:3000. The service listens on localhost only: there is
 
 ## The AI agent (optional)
 
-The app runs without any AI: suggestions then come from the fallback, which matches skill names in the goal's text. To use a local model, install [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai), pull a model (e.g. `ollama pull qwen3:14b`), then:
+The app runs without any AI; suggestions then come from the fallback: the skills of the preset goal the goal's text matches, else the skills whose names it mentions. To use a local model, install [Ollama](https://ollama.com) or [LM Studio](https://lmstudio.ai), pull a model (e.g. `ollama pull qwen3:14b`), then:
 
 ```
 cp llm.example.toml llm.toml   # gitignored: keep it out of git
@@ -30,11 +30,11 @@ cp llm.example.toml llm.toml   # gitignored: keep it out of git
 
 Edit the providers and models in `llm.toml` to match what your server has, and restart. The terminal says on start which model is used, or why the AI is off. `llm.example.toml` explains each setting and which models fit.
 
-**Settings** (in the top bar) lists the providers in `llm.toml` and lets you pick the model to use; the choice is kept in the database, and `active` in `llm.toml` is the default. Without a usable provider, the goal suggestions are hidden.
+**Settings** (in the top bar) lists the providers in `llm.toml` and lets you pick the model to use; the choice is kept in the database, and `active` in `llm.toml` is the default. Without a usable provider, suggestions come from the fallback.
 
 A profile can have several goals, added on its edit page; each has its own skills and learning path. The profile page shows one goal at a time: pick it at the top. A skill two goals need is marked shared and learned once, to the highest level either needs.
 
-On a profile with a goal, **Suggest skills (AI)** asks the agent; **Suggest skills (presets)** offers a preset goal's skills. The suggestion is checked against the skill graph and shown with its source (the model, or the fallback and the reason); nothing changes until you add it to the goal's skills.
+On a profile with a goal, the suggest button under the goal picker asks the agent: **✨ Suggest skills (AI)** with a model, otherwise **Suggest skills**, which uses the fallback. To start from a preset goal, pick its text while typing the goal on the edit page. The suggestion is checked against the skill graph and shown with its source (the model, or the fallback and the reason); nothing changes until you add it to the goal's skills.
 
 ## Changing the styling
 
