@@ -7,6 +7,8 @@ mod settings;
 mod skills;
 mod suggestions;
 
+pub use goals::Hidden;
+
 use std::str::FromStr;
 
 use sqlx::SqlitePool;

@@ -6,6 +6,15 @@ use crate::domain::{Goal, GoalId, Level, ProfileId, SavedGoal, SkillId};
 
 type GoalRow = (i64, String, String);
 
+/// What the user hid on a goal's learning path.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Hidden {
+    /// The fingerprint of the replan changes hidden; different changes show.
+    pub changes: Option<String>,
+    /// The left-out skills, until another skill is left out.
+    pub left_out: bool,
+}
+
 fn saved((id, kind, text): GoalRow) -> Result<SavedGoal, StoreError> {
     Ok(SavedGoal {
         id: GoalId::new(id),
@@ -101,6 +110,35 @@ impl Store {
         .await?
         .map(saved)
         .transpose()
+    }
+
+    pub async fn hidden(&self, goal: GoalId) -> Result<Hidden, StoreError> {
+        let (changes, left_out) = sqlx::query_as::<_, (Option<String>, bool)>(
+            "SELECT hidden_changes, left_out_hidden FROM goals WHERE id = ?",
+        )
+        .bind(goal.get())
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(Hidden { changes, left_out })
+    }
+
+    /// Hides the replan changes with this fingerprint.
+    pub async fn hide_changes(&self, goal: GoalId, fingerprint: &str) -> Result<(), StoreError> {
+        let result = sqlx::query("UPDATE goals SET hidden_changes = ? WHERE id = ?")
+            .bind(fingerprint)
+            .bind(goal.get())
+            .execute(&self.pool)
+            .await?;
+        found(&result)
+    }
+
+    /// Hides the left-out skills; [`Store::remove_skill`] shows them again.
+    pub async fn hide_left_out(&self, goal: GoalId) -> Result<(), StoreError> {
+        let result = sqlx::query("UPDATE goals SET left_out_hidden = 1 WHERE id = ?")
+            .bind(goal.get())
+            .execute(&self.pool)
+            .await?;
+        found(&result)
     }
 
     /// The skills the profile's other goals need, each at the highest level

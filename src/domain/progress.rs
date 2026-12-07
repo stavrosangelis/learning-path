@@ -109,6 +109,33 @@ pub fn order(graph: &SkillGraph, steps: &mut [Step]) {
     sort_by_family(graph, steps, |step| step.skill);
 }
 
+/// A stable text form of `changes`, to tell whether they are the ones the
+/// user hid. Stored, so changing the format shows hidden changes once more.
+#[must_use]
+pub fn fingerprint(changes: &[Change]) -> String {
+    let step = |step: &Step| {
+        let reason = match step.reason {
+            Reason::Goal => "goal".to_owned(),
+            Reason::PrerequisiteOf(child) => child.get().to_string(),
+        };
+        format!(
+            "{}:{}:{}:{reason}",
+            step.skill.get(),
+            step.have.as_str(),
+            step.need.as_str()
+        )
+    };
+    changes
+        .iter()
+        .map(|change| match change {
+            Change::Added(to) => format!("+{}", step(to)),
+            Change::Dropped(from) => format!("-{}", step(from)),
+            Change::Changed { from, to } => format!("~{}>{}", step(from), step(to)),
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 /// The changes from `saved` to `replanned` (both from [`replan`]), in family order.
 #[must_use]
 pub fn changes(graph: &SkillGraph, saved: &[Step], replanned: &[Step]) -> Vec<Change> {

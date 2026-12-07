@@ -17,7 +17,7 @@ use crate::domain::{
     SavedGoal, SkillGraph, SkillId, UnknownVariant, analyse, with_shared,
 };
 use crate::llm::Provider;
-use crate::store::{Store, StoreError};
+use crate::store::{Hidden, Store, StoreError};
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
@@ -236,13 +236,14 @@ pub(super) async fn profile_page(
     let graph = store.skill_graph().await?;
     let levels = store.levels(id).await?;
     let goal = store.selected_goal(id).await?;
-    let (needs, saved, suggestion) = match &goal {
+    let (needs, saved, suggestion, hidden) = match &goal {
         Some(goal) => (
             GoalNeeds::load(store, goal.id).await?,
             store.path(goal.id).await?,
             store.suggestion(goal.id).await?,
+            store.hidden(goal.id).await?,
         ),
-        None => (GoalNeeds::default(), Vec::new(), None),
+        None => (GoalNeeds::default(), Vec::new(), None, Hidden::default()),
     };
     let gaps = needs.gaps(&graph, &levels)?;
     render(&ProfilePage {
@@ -252,7 +253,7 @@ pub(super) async fn profile_page(
         ai_on: matches!(state.llm().await?, Provider::Ready(_)),
         suggestion: suggestion
             .map(|(suggestion, positions)| SuggestionView::new(&graph, suggestion, &positions)),
-        path: PathView::new(&graph, gaps, saved, &needs),
+        path: PathView::new(&graph, gaps, saved, &needs, &hidden),
         skills: SkillsView::new(&graph, &levels, &needs, errors),
     })
 }

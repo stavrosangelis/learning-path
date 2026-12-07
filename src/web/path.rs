@@ -7,15 +7,19 @@ use super::profiles::{GoalNeeds, selected_goal, to_profile};
 use super::skills::SkillName;
 use super::{AppError, AppState};
 use crate::domain::path::sort_by_family;
-use crate::domain::progress::{changes, next, order, replan};
-use crate::domain::{Change, Gap, Level, ProfileId, Reason, SkillGraph, SkillId, Step, StepStatus};
-use crate::store::Store;
+use crate::domain::progress::{changes, fingerprint, next, order, replan};
+use crate::domain::{
+    Change, Gap, GoalId, Level, ProfileId, Reason, SkillGraph, SkillId, Step, StepStatus,
+};
+use crate::store::{Hidden, Store};
 
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/profiles/{id}/path", post(apply))
+        .route("/profiles/{id}/path/changes/hide", post(hide_changes))
         .route("/profiles/{id}/path/{skill}/{need}/done", post(complete))
         .route("/profiles/{id}/path/{skill}/{need}/undo", post(reopen))
+        .route("/profiles/{id}/removed-skills/hide", post(hide_left_out))
         .route("/profiles/{id}/removed-skills/{skill}", post(remove))
         .route(
             "/profiles/{id}/removed-skills/{skill}/delete",
@@ -28,9 +32,10 @@ pub(super) struct PathView {
     /// In learning order.
     pub steps: Vec<StepView>,
     pub done: usize,
-    /// What applying a replan would do; empty when the path is up to date.
+    /// What applying a replan would do; empty when the path is up to date
+    /// or the user hid these changes.
     pub changes: Vec<ChangeView>,
-    /// Skills taken out of the gap by hand, in family order.
+    /// Skills taken out of the gap by hand, in family order; empty when hidden.
     pub removed: Vec<SkillName>,
 }
 
@@ -61,6 +66,7 @@ impl PathView {
         gaps: Vec<Gap>,
         mut saved: Vec<Step>,
         goal: &GoalNeeds,
+        hidden: &Hidden,
     ) -> Self {
         order(graph, &mut saved);
         let replanned = replan(graph, &saved, gaps);
@@ -73,7 +79,12 @@ impl PathView {
                 goal.shared.contains_key(&step.skill),
             )
         };
-        let changes = changes(graph, &saved, &replanned)
+        let mut changes = changes(graph, &saved, &replanned);
+        // Only an update can be hidden: creating the path always shows.
+        if !saved.is_empty() && hidden.changes.as_deref() == Some(fingerprint(&changes).as_str()) {
+            changes.clear();
+        }
+        let changes = changes
             .into_iter()
             .map(|change| match change {
                 Change::Added(step) => ChangeView::Added(view(step)),
@@ -84,11 +95,14 @@ impl PathView {
                 },
             })
             .collect();
-        let mut removed: Vec<_> = goal
-            .removed
-            .iter()
-            .map(|&id| SkillName::new(graph, id))
-            .collect();
+        let mut removed: Vec<_> = if hidden.left_out {
+            Vec::new()
+        } else {
+            goal.removed
+                .iter()
+                .map(|&id| SkillName::new(graph, id))
+                .collect()
+        };
         sort_by_family(graph, &mut removed, |skill| skill.id);
         Self {
             done: saved
@@ -127,16 +141,62 @@ impl StepView {
     }
 }
 
-/// Replans the selected goal's path from the profile's current skills, and saves it.
+/// The selected goal, and its replan from the profile's current skills.
+struct Replan {
+    goal: GoalId,
+    graph: SkillGraph,
+    saved: Vec<Step>,
+    steps: Vec<Step>,
+}
+
+impl Replan {
+    async fn load(store: &Store, id: ProfileId) -> Result<Self, AppError> {
+        let goal = selected_goal(store, id).await?;
+        let graph = store.skill_graph().await?;
+        let gaps = GoalNeeds::load(store, goal)
+            .await?
+            .gaps(&graph, &store.levels(id).await?)?;
+        let saved = store.path(goal).await?;
+        let steps = replan(&graph, &saved, gaps);
+        Ok(Self {
+            goal,
+            graph,
+            saved,
+            steps,
+        })
+    }
+}
+
+/// Saves the selected goal's replan.
 async fn apply(State(store): State<Store>, Path(id): Path<i64>) -> Result<Response, AppError> {
     let id = ProfileId::new(id);
-    let goal = selected_goal(&store, id).await?;
-    let graph = store.skill_graph().await?;
-    let gaps = GoalNeeds::load(&store, goal)
-        .await?
-        .gaps(&graph, &store.levels(id).await?)?;
-    let steps = replan(&graph, &store.path(goal).await?, gaps);
-    store.save_path(goal, &steps).await?;
+    let plan = Replan::load(&store, id).await?;
+    store.save_path(plan.goal, &plan.steps).await?;
+    Ok(to_profile(id))
+}
+
+/// Hides the replan's changes as they are now.
+async fn hide_changes(
+    State(store): State<Store>,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let id = ProfileId::new(id);
+    let plan = Replan::load(&store, id).await?;
+    let changes = changes(&plan.graph, &plan.saved, &plan.steps);
+    store
+        .hide_changes(plan.goal, &fingerprint(&changes))
+        .await?;
+    Ok(to_profile(id))
+}
+
+async fn hide_left_out(
+    State(store): State<Store>,
+    Path(id): Path<i64>,
+) -> Result<Response, AppError> {
+    let id = ProfileId::new(id);
+    store
+        .hide_left_out(selected_goal(&store, id).await?)
+        .await?;
     Ok(to_profile(id))
 }
 
@@ -245,12 +305,13 @@ mod tests {
         &body[start..start + len]
     }
 
-    /// The preview of changes, or "" when the path is up to date.
+    /// The preview of changes, up to its apply button, or "" when there is none.
     fn preview(body: &str) -> &str {
         let card = path_card(body);
         card.find("role=\"status\"").map_or("", |start| {
-            let len = card[start..].find("</form>").unwrap();
-            &card[start..start + len]
+            let list = start + card[start..].find("</ul>").unwrap();
+            let len = card[list..].find("</form>").unwrap();
+            &card[start..list + len]
         })
     }
 
@@ -402,6 +463,70 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn hidden_changes_stay_hidden_until_they_differ() {
+        let (app, store, id) = with_profile().await;
+        need(&store, id, TS, Level::Beginner).await;
+        // The first plan can't be hidden: its button creates the path.
+        assert!(!preview(&page(&app, id).await).contains("Hide these changes"));
+        apply(&app, id).await;
+
+        need(&store, id, TS, Level::Intermediate).await;
+        assert!(preview(&page(&app, id).await).contains("Hide these changes"));
+        let reply = post_to(&app, id, "path/changes/hide").await;
+        assert_eq!(reply.status, StatusCode::SEE_OTHER);
+        assert_eq!(preview(&page(&app, id).await), "");
+
+        need(&store, id, TS, Level::Advanced).await;
+        assert!(preview(&page(&app, id).await).contains("change <strong>TypeScript</strong>"));
+        // Hiding doesn't touch the saved path.
+        assert_eq!(steps(&page(&app, id).await), ["JavaScript", "TypeScript"]);
+    }
+
+    #[tokio::test]
+    async fn a_left_out_skill_the_goal_asks_for_again_is_back_in_the_path() {
+        let (app, store, id) = with_profile().await;
+        need(&store, id, TS, Level::Beginner).await;
+        post_to(&app, id, &format!("removed-skills/{TS}")).await;
+        post_to(&app, id, "removed-skills/hide").await;
+        store
+            .delete_goal_skill(goal(&store, id).await, TS)
+            .await
+            .unwrap();
+
+        need(&store, id, TS, Level::Beginner).await;
+        assert!(preview(&page(&app, id).await).contains("add <strong>TypeScript</strong>"));
+        assert!(
+            store
+                .removed_skills(goal(&store, id).await)
+                .await
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[tokio::test]
+    async fn left_out_skills_stay_hidden_until_another_is_left_out() {
+        let (app, store, id) = with_profile().await;
+        need(&store, id, NEXT, Level::Beginner).await;
+        post_to(&app, id, &format!("removed-skills/{NODE}")).await;
+        assert!(path_card(&page(&app, id).await).contains("Left out:"));
+
+        let reply = post_to(&app, id, "removed-skills/hide").await;
+        assert_eq!(reply.status, StatusCode::SEE_OTHER);
+        assert!(!path_card(&page(&app, id).await).contains("Left out:"));
+        // Hidden, not restored.
+        assert_eq!(
+            store.removed_skills(goal(&store, id).await).await.unwrap(),
+            BTreeSet::from([NODE])
+        );
+
+        post_to(&app, id, &format!("removed-skills/{JS}")).await;
+        let body = page(&app, id).await;
+        assert!(path_card(&body).contains("aria-label=\"Restore Node.js\""));
+        assert!(path_card(&body).contains("aria-label=\"Restore JavaScript\""));
+    }
+
+    #[tokio::test]
     async fn removed_skill_leaves_the_path_even_as_a_prerequisite_and_can_be_restored() {
         let (app, store, id) = with_profile().await;
         need(&store, id, NEXT, Level::Beginner).await;
@@ -437,6 +562,8 @@ mod tests {
             (id, "removed-skills/424242".to_owned()),
             (missing, format!("removed-skills/{JS}")),
             (missing, "path".to_owned()),
+            (missing, "path/changes/hide".to_owned()),
+            (missing, "removed-skills/hide".to_owned()),
             (missing, format!("path/{JS}/beginner/done")),
             (id, format!("path/{JS}/expert/done")),
             (id, format!("path/{JS}/advanced/done")),

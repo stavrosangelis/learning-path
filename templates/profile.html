@@ -152,8 +152,13 @@
     </div>
 
     {% if !path.changes.is_empty() %}
-    <div role="status" class="alert alert-info alert-soft flex-col items-stretch">
-      <p class="font-medium">
+    <div role="status" class="alert alert-info alert-soft relative flex-col items-stretch {% if !path.steps.is_empty() %}pt-10{% endif %}">
+      {% if !path.steps.is_empty() %}
+      <form method="post" action="/profiles/{{ profile.id }}/path/changes/hide" class="absolute top-2 right-2">
+        <button class="btn btn-square btn-ghost btn-xs" type="submit" aria-label="Hide these changes" title="Hide: it shows again when the changes differ">✕</button>
+      </form>
+      {% endif %}
+      <p class="pr-8 font-medium">
         {% if path.steps.is_empty() %}Your path is ready to create:{% else %}Your skills or goal changed. Updating the path will:{% endif %}
       </p>
       <ul class="space-y-1 text-sm">
@@ -217,6 +222,9 @@
         <button class="btn btn-outline btn-xs" type="submit" aria-label="Restore {{ skill.name }}" title="Put it back in the path">{{ skill.name }} ↺</button>
       </form>
       {% endfor %}
+      <form method="post" action="/profiles/{{ profile.id }}/removed-skills/hide" class="ml-auto">
+        <button class="btn btn-square btn-ghost btn-xs" type="submit" aria-label="Hide left-out skills" title="Hide: it shows again when you leave out another skill">✕</button>
+      </form>
     </div>
     {% endif %}
   </div>

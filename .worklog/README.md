@@ -184,5 +184,13 @@ git log --oneline -- .worklog/README.md
 - **Options considered:** keep the picker beside the button; drop it. Rebuild the table to tighten the CHECK, or only delete the rows.
 - **Agent's role:** I proposed dropping the picker and one button under the goal picker; the agent agreed, and chose deleting the rows over a table rebuild.
 
+### D18. Hiding the replan preview and the left-out skills is remembered
+
+- **When:** day 6 · **Area:** data, UI
+- **Choice:** Each has a ✕. The goal stores the fingerprint of the changes hidden; the preview shows again once the changes differ. The left-out skills stay hidden until another skill is left out. The first "create the path" preview can't be hidden. A skill the goal asks for again, by hand or through an accepted suggestion, is no longer left out.
+- **Why:** Every action reloads the page, so a hide kept only in the browser would undo itself on the next click. With the list hidden, accepted skills that were still left out gave no path and no sign why.
+- **Options considered:** remember per goal; browser only; a ✕ per left-out skill.
+- **Agent's role:** I asked for the ✕ buttons; the agent asked how hiding should last, and I chose to remember it, as it recommended. The agent chose the fingerprint and not offering the ✕ before a path exists. I reported the missing path; the agent traced it to left-out goal skills.
+
 ## Anything else
 

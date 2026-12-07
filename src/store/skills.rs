@@ -45,12 +45,14 @@ impl Store {
         .collect()
     }
 
-    /// Adds a skill the goal needs, or changes the level it needs it at.
+    /// Adds a skill the goal needs, or changes the level it needs it at. A
+    /// skill the goal asks for is no longer left out of its path.
     pub async fn set_goal_skill(
         &self,
         goal: GoalId,
         requirement: Requirement,
     ) -> Result<(), StoreError> {
+        let mut tx = self.pool.begin().await?;
         sqlx::query(
             "INSERT INTO goal_skills (goal_id, skill_id, level) VALUES (?, ?, ?)
              ON CONFLICT (goal_id, skill_id) DO UPDATE SET level = excluded.level",
@@ -58,8 +60,10 @@ impl Store {
         .bind(goal.get())
         .bind(requirement.skill.get())
         .bind(requirement.level.as_str())
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        restore_left_out(&mut tx, goal, requirement.skill).await?;
+        tx.commit().await?;
         Ok(())
     }
 
@@ -91,25 +95,27 @@ impl Store {
     }
 
     /// Removes a skill from the goal's gap. Removing it twice is not an error.
+    /// The left-out skills show again, so the new one is seen.
     pub async fn remove_skill(&self, goal: GoalId, skill: SkillId) -> Result<(), StoreError> {
+        let mut tx = self.pool.begin().await?;
         sqlx::query(
             "INSERT INTO removed_skills (goal_id, skill_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
         )
         .bind(goal.get())
         .bind(skill.get())
-        .execute(&self.pool)
+        .execute(&mut *tx)
         .await?;
+        sqlx::query("UPDATE goals SET left_out_hidden = 0 WHERE id = ?")
+            .bind(goal.get())
+            .execute(&mut *tx)
+            .await?;
+        tx.commit().await?;
         Ok(())
     }
 
     /// Undoes [`Store::remove_skill`].
     pub async fn restore_skill(&self, goal: GoalId, skill: SkillId) -> Result<(), StoreError> {
-        sqlx::query("DELETE FROM removed_skills WHERE goal_id = ? AND skill_id = ?")
-            .bind(goal.get())
-            .bind(skill.get())
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+        restore_left_out(&mut *self.pool.acquire().await?, goal, skill).await
     }
 
     pub async fn removed_skills(&self, goal: GoalId) -> Result<BTreeSet<SkillId>, StoreError> {
@@ -254,6 +260,20 @@ impl Store {
 
 /// See [`Store::add_custom_skill`]; this one runs on a given connection, so a
 /// transaction can add skills too.
+/// Takes a skill off the goal's left-out list.
+pub(super) async fn restore_left_out(
+    conn: &mut sqlx::SqliteConnection,
+    goal: GoalId,
+    skill: SkillId,
+) -> Result<(), StoreError> {
+    sqlx::query("DELETE FROM removed_skills WHERE goal_id = ? AND skill_id = ?")
+        .bind(goal.get())
+        .bind(skill.get())
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
 pub(super) async fn insert_custom_skill(
     conn: &mut sqlx::SqliteConnection,
     name: &str,

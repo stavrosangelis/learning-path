@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use super::skills::insert_custom_skill;
+use super::skills::{insert_custom_skill, restore_left_out};
 use super::{Store, StoreError};
 use crate::agent::{Source, Suggested, Suggestion};
 use crate::domain::{GoalId, Requirement, SkillId};
@@ -137,8 +137,9 @@ impl Store {
     /// Adds the suggestion's skills to the goal and forgets the suggestion, in
     /// one transaction: new skills are created first, in order, so a new skill
     /// can sit under one created just before it. Skills the goal already lists
-    /// keep their level. `NotFound` if there is no suggestion or a new skill's
-    /// parent is gone; `Duplicate` if a new skill's name was taken meanwhile.
+    /// keep their level; none of them stays left out. `NotFound` if there is
+    /// no suggestion or a new skill's parent is gone; `Duplicate` if a new
+    /// skill's name was taken meanwhile.
     pub async fn accept_suggestion(&self, goal: GoalId) -> Result<(), StoreError> {
         let mut tx = self.pool.begin().await?;
         sqlx::query("SELECT 1 FROM suggestions WHERE goal_id = ?")
@@ -187,6 +188,7 @@ impl Store {
             .bind(req.level.as_str())
             .execute(&mut *tx)
             .await?;
+            restore_left_out(&mut tx, goal, req.skill).await?;
         }
         sqlx::query("DELETE FROM suggestions WHERE goal_id = ?")
             .bind(goal.get())
@@ -274,6 +276,19 @@ mod tests {
         assert_eq!(
             store.suggestion(id).await.unwrap(),
             Some((suggestion(), vec![0, 1, 2]))
+        );
+    }
+
+    #[tokio::test]
+    async fn accepted_skills_are_no_longer_left_out() {
+        let (store, goal) = with_profile().await;
+        store.remove_skill(goal, DOCKER).await.unwrap();
+        store.remove_skill(goal, JS).await.unwrap();
+        store.save_suggestion(goal, &suggestion()).await.unwrap();
+        store.accept_suggestion(goal).await.unwrap();
+        assert_eq!(
+            store.removed_skills(goal).await.unwrap(),
+            std::collections::BTreeSet::from([JS])
         );
     }
 
