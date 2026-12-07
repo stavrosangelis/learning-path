@@ -160,6 +160,7 @@ model = "claude-haiku-5-5"
         let (app, _) = app().await;
         let body = send(&app, get("/settings")).await.body;
         assert!(body.contains("The AI is off"));
+        assert!(body.contains("goal suggestions come from the fallback"));
         assert!(!body.contains("name=\"provider\""));
     }
 

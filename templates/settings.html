@@ -8,7 +8,7 @@
     <h1 class="card-title text-2xl">AI model</h1>
     <p class="text-sm opacity-70">The model the agent uses to suggest skills for a goal. The list comes from <code>llm.toml</code>; edit it and restart to add one.</p>
     {% if let Some(problem) = problem %}
-    <div role="alert" class="alert alert-warning alert-soft text-sm">The AI is off: {{ problem }}. Goal suggestions are hidden until a provider is set up; see the README.</div>
+    <div role="alert" class="alert alert-warning alert-soft text-sm">The AI is off: {{ problem }}. Until a provider is set up, goal suggestions come from the fallback; see the README.</div>
     {% else %}
     {% if let Some(error) = error %}<div role="alert" class="alert alert-error alert-soft text-sm">{{ error }}</div>{% endif %}
     <form method="post" action="/settings" class="space-y-2">
