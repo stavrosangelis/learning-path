@@ -17,6 +17,7 @@ impl Store {
         let (source, detail) = match &suggestion.source {
             Source::Ai { model } => ("ai", model),
             Source::Fallback { reason } => ("fallback", reason),
+            Source::Preset { name } => ("preset", name),
         };
         let mut tx = self.pool.begin().await?;
         sqlx::query("DELETE FROM suggestions WHERE profile_id = ?")
@@ -76,6 +77,7 @@ impl Store {
         let source = match source.as_str() {
             "ai" => Source::Ai { model: detail },
             "fallback" => Source::Fallback { reason: detail },
+            "preset" => Source::Preset { name: detail },
             other => return Err(StoreError::Corrupt(format!("suggestion source {other:?}"))),
         };
         let rows = sqlx::query_as::<_, (i64, Option<u32>, Option<String>, Option<String>, String)>(
@@ -276,6 +278,18 @@ mod tests {
         assert_eq!(
             store.suggestion(id).await.unwrap(),
             Some((suggestion(), vec![0, 1, 2]))
+        );
+
+        let preset = Suggestion {
+            source: Source::Preset {
+                name: "DevOps engineer".into(),
+            },
+            ..suggestion()
+        };
+        store.save_suggestion(id, &preset).await.unwrap();
+        assert_eq!(
+            store.suggestion(id).await.unwrap(),
+            Some((preset, vec![0, 1, 2]))
         );
     }
 

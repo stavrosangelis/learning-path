@@ -24,6 +24,7 @@ src/
     path.rs           ✅ orders missing skills into a path, parents first
     profile.rs        ✅ ProfileId, Goal (optional), ProfileDetails (validated), Profile
     progress.rs       ✅ step status, what's next, replan (done steps survive) and its changes
+    preset.rs         ✅ preset goals from data/presets.json, checked against the taxonomy; which one a goal matches
   store/              ✅ SQLite via sqlx; migrations run on connect
     mod.rs            ✅ Store (connect, in-memory for tests), StoreError
     profiles.rs       ✅ create, read, list, update, delete profiles
@@ -38,7 +39,7 @@ src/
     skills.rs         ✅ skill levels, goal skills and custom skills on the profile page
     custom_skills.rs  ✅ /skills page: add, rename, move and remove custom skills
     path.rs           ✅ learning path card: saved steps, changes preview and apply, done/undo, remove/restore
-    agent.rs          ✅ suggest, accept, dismiss; the suggestion on the profile page
+    agent.rs          ✅ suggest (AI or preset), accept, dismiss; the suggestion on the profile page
     settings.rs       ✅ settings page: pick the LLM provider from llm.toml
   llm/                ✅ the LLM: trait, errors, the provider in use
     config.rs         ✅ Providers: the list in llm.toml (never logs or shows its contents), selection
@@ -53,6 +54,7 @@ static/               ✅ served as-is: app.css (generated, committed) and htmx.
 styles/               ✅ app.css, the Tailwind source of static/app.css; daisyui.mjs (daisyUI 5.8.3 plugin)
 scripts/css.sh        ✅ builds static/app.css with the Tailwind standalone CLI (no Node); --watch, --check
 data/skills.json      ✅ the skill taxonomy (id, name, parent_id; max depth 2); seeds the skills table at startup
+data/presets.json     ✅ preset goals: kind, goal text, built-in skills with levels
 llm.example.toml      ✅ LLM settings template; copy to llm.toml (gitignored)
 docs/                 ✅ the brief, stack tiers, the plan (PLAN.md), this guide
 .worklog/README.md    ✅ decision log (D1, D2, …)

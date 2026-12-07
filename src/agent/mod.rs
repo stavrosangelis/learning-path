@@ -7,7 +7,7 @@ mod reply;
 
 use std::fmt::Write as _;
 
-use crate::domain::{Goal, Level, Requirement, SkillGraph};
+use crate::domain::{Goal, Level, Preset, Presets, Requirement, SkillGraph};
 use crate::llm::Provider;
 
 /// At most this many skills from the graph per suggestion.
@@ -27,6 +27,10 @@ pub enum Source {
     /// The deterministic fallback, and why the AI wasn't used.
     Fallback {
         reason: String,
+    },
+    /// A preset the user picked, by name.
+    Preset {
+        name: String,
     },
 }
 
@@ -61,8 +65,14 @@ pub struct Request<'a> {
 }
 
 /// Suggests goal skills, with the LLM if there is one and it gives a usable
-/// answer, otherwise with the fallback.
-pub async fn suggest(provider: &Provider, graph: &SkillGraph, request: Request<'_>) -> Suggestion {
+/// answer, otherwise with the fallback: the skills of the preset the goal was
+/// written from, or else the skill names the goal mentions.
+pub async fn suggest(
+    provider: &Provider,
+    graph: &SkillGraph,
+    presets: &Presets,
+    request: Request<'_>,
+) -> Suggestion {
     // Notes on a readable but unusable answer stay, so the user sees why.
     let (reason, notes) = match provider {
         Provider::Unavailable(reason) => (reason.clone(), Vec::new()),
@@ -86,11 +96,47 @@ pub async fn suggest(provider: &Provider, graph: &SkillGraph, request: Request<'
             }
         }
     };
+    let (skills, how) = match presets.matching(request.goal) {
+        Some(preset) => (
+            preset_skills(preset, request.goal_skills),
+            format!(
+                "Skills from the preset “{}”, which matches your goal.",
+                preset.name
+            ),
+        ),
+        None => (
+            fallback::suggest(graph, request),
+            "Skills whose names your goal mentions.".to_owned(),
+        ),
+    };
     Suggestion {
         source: Source::Fallback { reason },
-        skills: fallback::suggest(graph, request),
-        notes,
+        skills,
+        notes: std::iter::once(how).chain(notes).collect(),
     }
+}
+
+/// The preset's skills as a suggestion, for the user to accept or trim.
+#[must_use]
+pub fn from_preset(preset: &Preset, goal_skills: &[Requirement]) -> Suggestion {
+    Suggestion {
+        source: Source::Preset {
+            name: preset.name.clone(),
+        },
+        skills: preset_skills(preset, goal_skills),
+        notes: Vec::new(),
+    }
+}
+
+/// The preset's skills that the goal doesn't list yet.
+fn preset_skills(preset: &Preset, goal_skills: &[Requirement]) -> Vec<Suggested> {
+    preset
+        .skills
+        .iter()
+        .filter(|req| !goal_skills.iter().any(|listed| listed.skill == req.skill))
+        .copied()
+        .map(Suggested::Existing)
+        .collect()
 }
 
 // `/no_think` asks Qwen3 to skip its slow reasoning; the client also sends
@@ -159,7 +205,7 @@ mod tests {
             experience_years: 5,
             goal_skills: &[],
         };
-        suggest(provider, &graph(), request).await
+        suggest(provider, &graph(), &Presets::default(), request).await
     }
 
     fn fake(answer: Result<&str, LlmError>) -> Arc<Fake> {
@@ -193,6 +239,9 @@ mod tests {
         assert!(prompt.contains("\nPostgreSQL\n"));
     }
 
+    /// The note on a fallback that matched names in the goal.
+    const WORDS: &str = "Skills whose names your goal mentions.";
+
     #[tokio::test]
     async fn falls_back_with_the_reason_whenever_the_ai_cant_help() {
         let cases = [
@@ -211,7 +260,7 @@ mod tests {
                 }
             );
             assert_eq!(suggestion.skills, docker(DEFAULT_LEVEL), "{reason}");
-            assert_eq!(suggestion.notes, Vec::<String>::new());
+            assert_eq!(suggestion.notes, [WORDS]);
         }
     }
 
@@ -226,7 +275,43 @@ mod tests {
             }
         );
         assert_eq!(suggestion.skills, docker(DEFAULT_LEVEL));
-        assert_eq!(suggestion.notes, ["Unknown level: Docker"]);
+        assert_eq!(suggestion.notes, [WORDS, "Unknown level: Docker"]);
+    }
+
+    #[tokio::test]
+    async fn the_fallback_uses_the_preset_the_goal_was_written_from() {
+        let graph = graph();
+        let presets = Presets::from_json(include_str!("../../data/presets.json"), &graph).unwrap();
+        let goal = Goal::new(GoalKind::Role, "devops engineer").unwrap();
+        let preset = presets.matching(&goal).unwrap();
+        let listed = [preset.skills[0]];
+        let request = Request {
+            goal: &goal,
+            experience_years: 2,
+            goal_skills: &listed,
+        };
+        let provider = Provider::Unavailable("no llm.toml".into());
+        let suggestion = suggest(&provider, &graph, &presets, request).await;
+        let expected: Vec<_> = preset.skills[1..]
+            .iter()
+            .copied()
+            .map(Suggested::Existing)
+            .collect();
+        assert_eq!(suggestion.skills, expected);
+        assert_eq!(
+            suggestion.notes,
+            ["Skills from the preset “DevOps engineer”, which matches your goal."]
+        );
+        assert_eq!(
+            from_preset(preset, &listed),
+            Suggestion {
+                source: Source::Preset {
+                    name: "DevOps engineer".into()
+                },
+                skills: expected,
+                notes: Vec::new(),
+            }
+        );
     }
 
     #[tokio::test]

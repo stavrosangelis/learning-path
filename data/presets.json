@@ -1,0 +1,81 @@
+[
+  {
+    "name": "Backend developer (Node.js)",
+    "kind": "role",
+    "goal": "Backend developer building REST APIs with Node.js and PostgreSQL",
+    "skills": [
+      { "skill": "Node.js", "level": "advanced" },
+      { "skill": "TypeScript", "level": "intermediate" },
+      { "skill": "Express.js", "level": "intermediate" },
+      { "skill": "REST API", "level": "advanced" },
+      { "skill": "PostgreSQL", "level": "intermediate" },
+      { "skill": "Docker", "level": "beginner" },
+      { "skill": "Jest", "level": "intermediate" }
+    ]
+  },
+  {
+    "name": "Frontend developer (React)",
+    "kind": "role",
+    "goal": "Frontend developer building web apps with React and TypeScript",
+    "skills": [
+      { "skill": "React.js", "level": "advanced" },
+      { "skill": "TypeScript", "level": "intermediate" },
+      { "skill": "HTML", "level": "intermediate" },
+      { "skill": "CSS", "level": "intermediate" },
+      { "skill": "Tailwind", "level": "beginner" },
+      { "skill": "Vite", "level": "beginner" },
+      { "skill": "Jest", "level": "beginner" }
+    ]
+  },
+  {
+    "name": "Data engineer (Python)",
+    "kind": "role",
+    "goal": "Data engineer building data pipelines in Python",
+    "skills": [
+      { "skill": "Python", "level": "advanced" },
+      { "skill": "SQL", "level": "advanced" },
+      { "skill": "Pandas", "level": "intermediate" },
+      { "skill": "Data Engineering", "level": "intermediate" },
+      { "skill": "PostgreSQL", "level": "intermediate" },
+      { "skill": "AWS", "level": "beginner" }
+    ]
+  },
+  {
+    "name": "DevOps engineer",
+    "kind": "role",
+    "goal": "DevOps engineer running containers in the cloud",
+    "skills": [
+      { "skill": "Linux", "level": "intermediate" },
+      { "skill": "Bash", "level": "intermediate" },
+      { "skill": "Docker", "level": "advanced" },
+      { "skill": "Kubernetes", "level": "intermediate" },
+      { "skill": "Terraform", "level": "intermediate" },
+      { "skill": "GitHub Actions", "level": "intermediate" },
+      { "skill": "AWS", "level": "intermediate" }
+    ]
+  },
+  {
+    "name": "Mobile app (Flutter)",
+    "kind": "project",
+    "goal": "A cross-platform mobile app in Flutter",
+    "skills": [
+      { "skill": "Flutter", "level": "advanced" },
+      { "skill": "Dart", "level": "intermediate" },
+      { "skill": "Firebase", "level": "beginner" },
+      { "skill": "REST API", "level": "beginner" }
+    ]
+  },
+  {
+    "name": "AI features (LLM)",
+    "kind": "stack",
+    "goal": "Adding LLM features to a Python service",
+    "skills": [
+      { "skill": "Python", "level": "intermediate" },
+      { "skill": "OpenAI API", "level": "intermediate" },
+      { "skill": "Prompt Engineering", "level": "intermediate" },
+      { "skill": "RAG", "level": "beginner" },
+      { "skill": "LangChain", "level": "beginner" },
+      { "skill": "FastAPI", "level": "beginner" }
+    ]
+  }
+]

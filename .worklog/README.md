@@ -28,8 +28,6 @@ git log --oneline -- .worklog/README.md
 - **Choice:** Rust, axum, askama, htmx, SQLite.
 - **Why:** Rust's type system makes idiomatic code easy to show and judge (enums, `Result`, traits). Server-rendered HTML with htmx gives a demo-friendly UI without a second language or build chain. SQLite needs no setup on the judge's machine. Trade-off: LiveView would have produced a richer UI faster.
 - **Agent's role:** The agent read the starter kit, proposed both stacks and recommended Rust with this UI approach. I confirmed Rust (my preference) and insisted on a web UI over a CLI.
-- **Commits:**
-- **Looking back:**
 
 ### D2. LLM settings in a local, gitignored config file; local models by default
 
@@ -40,8 +38,6 @@ git log --oneline -- .worklog/README.md
 - **Choice:** `llm.toml` (gitignored), read on start, offering the configured providers. Ollama and LM Studio are the defaults (no key); Anthropic is optional. The example file recommends models for this task.
 - **Why:** Keeping the key in SQLite would break the "no secrets in stored data" rule. A keychain is platform-specific, and judges may not run macOS. A config file works everywhere and stays out of git. Local models mean the project runs with no account at all.
 - **Agent's role:** I first proposed a setup wizard storing access info in SQLite; the agent pointed out that breaks the rule and suggested a keychain. I overruled the keychain on portability grounds and chose the config file. I also asked for model guidance in the example file.
-- **Commits:**
-- **Looking back:**
 
 ### D3. Quality gates from the first commit
 
@@ -52,8 +48,6 @@ git log --oneline -- .worklog/README.md
 - **Choice:** Pinned toolchain, clippy `pedantic` plus no `unwrap`/`expect` outside tests, a Claude Code hook that formats Rust files on edit and blocks `git commit` unless fmt, clippy and tests pass (and if `llm.toml` is staged), and the same checks in GitHub Actions.
 - **Why:** Mistakes get caught at the moment they're made, not in review. The pinned toolchain makes the build reproducible for judges. Trade-off: commits are slower, and pedantic clippy is sometimes noisy (two lints allowed).
 - **Agent's role:** The agent proposed and wrote the hooks, lint set and CI; I reviewed them.
-- **Commits:**
-- **Looking back:**
 
 ### D4. Custom skills get IDs from 100000 up, with unique names
 
@@ -64,7 +58,6 @@ git log --oneline -- .worklog/README.md
 - **Choice:** One `SkillId` type. Graph IDs must be below 100000; custom skills get the next ID from 100000 up, and IDs are unique (checked on every insert in memory, a primary key in SQLite). Skill names are also unique, ignoring case and surrounding whitespace, across graph and custom skills.
 - **Why:** One ID type keeps gap analysis and paths simple: they don't care where a skill came from. The reserved range makes "is this custom?" a check on the ID itself, with no extra flag to keep in sync. Unique names stop "rust" and "Rust " from becoming two skills, which matters most when the LLM proposes skills.
 - **Agent's role:** The agent proposed the reserved range; I asked for a unique constraint on custom IDs. The agent read that as unique names, and I kept both.
-- **Commits:**
 - **Looking back:** Partly superseded by D7: the database, not the in-memory graph, now assigns custom IDs.
 
 ### D5. sqlx for SQLite, with migrations and run-time checked queries
@@ -76,8 +69,6 @@ git log --oneline -- .worklog/README.md
 - **Choice:** sqlx with SQLite, schema in `migrations/*.sql` applied on start, queries checked at run time and covered by tests against in-memory SQLite.
 - **Why:** sqlx is async, so it fits axum without wrapping blocking calls, and its migrations are plain SQL that anyone can read. rusqlite is blocking and needs a separate migration crate; diesel is a heavy ORM for an app this size. Compile-time checked queries would need extra tooling for judges and CI, so tests cover the queries instead. Stored rows go back through the domain's validating constructors, and the schema repeats the rules as CHECK constraints.
 - **Agent's role:** The agent compared the three libraries and recommended sqlx with run-time queries; I agreed.
-- **Commits:**
-- **Looking back:**
 
 ### D6. Several profiles, no login (for now)
 
@@ -88,8 +79,6 @@ git log --oneline -- .worklog/README.md
 - **Choice:** Several profiles, picked from a list, with no login or authentication.
 - **Why:** It shows the "users" part of the brief in the demo at a fraction of the cost of accounts. Login is skipped to save time and will be revisited if time allows.
 - **Agent's role:** The agent proposed several profiles without login; I agreed and asked to keep login on the list to revisit.
-- **Commits:**
-- **Looking back:**
 
 ### D7. All skills live in the database; `skills.json` seeds it
 
@@ -100,8 +89,6 @@ git log --oneline -- .worklog/README.md
 - **Choice:** One `skills` table. At startup the app validates `data/skills.json` and inserts any skill not yet stored. The database assigns custom IDs (next from 100000) and enforces unique names; the graph is built from the table per request (about 100 rows).
 - **Why:** One source of truth means nothing to keep in sync: no cache, no lock, no ordering rule. The other tables can now reference skills with foreign keys, so the database itself rejects unknown skill IDs. Rust seeding keeps the JSON as the only copy of the taxonomy, validated on the way in.
 - **Agent's role:** The agent first had the graph assign IDs in memory, then proposed a cache updated after each commit. I questioned why two copies were needed and proposed seeding the database from the JSON, which needs less code; the agent agreed, pointed out the foreign-key benefit, and recommended seeding in Rust over a generated SQL migration.
-- **Commits:**
-- **Looking back:**
 
 ### D8. htmx through `hx-boost`, not page fragments
 
@@ -112,8 +99,6 @@ git log --oneline -- .worklog/README.md
 - **Choice:** `hx-boost`. Handlers stay plain HTML forms with redirects; htmx is configured to also show 422 responses (rejected forms) and to keep the scroll position. htmx is saved in `static/` so the app runs offline.
 - **Why:** No fragment templates or second response type per handler, so less code and fewer tests; every section, including the future gap and path, stays current after any change; the pages still work without JavaScript. Trade-off: each change sends the whole page.
 - **Agent's role:** htmx was settled in D1. I asked for an autocomplete skill picker; the agent built boosting and the native `<datalist>` without asking first and flagged both for review.
-- **Commits:**
-- **Looking back:**
 
 ### D9. Tailwind CSS and daisyUI, built without Node
 
@@ -124,8 +109,6 @@ git log --oneline -- .worklog/README.md
 - **Choice:** Tailwind v4 with the daisyUI 5 plugin, built by Tailwind's standalone CLI through `scripts/css.sh`. The CLI version is pinned and checksum-verified; the generated `static/app.css` is committed; the commit hook fails if it is out of date.
 - **Why:** I didn't like the look of Beer or Pico. daisyUI gives ready components and themes on top of Tailwind, so pages look finished with little markup. The standalone CLI keeps Node out of the repo, and committing the CSS means running the app needs no CSS tools.
 - **Agent's role:** The agent advised against MUI (a React frontend would contradict D1) and proposed the no-build libraries, recommending Beer CSS. I turned those down and leaned towards Tailwind; the agent proposed the standalone CLI and committing the output, and recommended its own component classes over daisyUI. I chose daisyUI and asked for the stale-CSS check in the hook.
-- **Commits:**
-- **Looking back:**
 
 ### D10. A saved path, replanned by preview and apply
 
@@ -136,8 +119,6 @@ git log --oneline -- .worklog/README.md
 - **Choice:** Each profile's path is saved, step by step, with a todo or done status. On each page load the app compares a fresh plan with the saved one and lists the changes; one button applies them. Done steps always survive a replan; marking a step done also raises the user's level to the step's level, in one transaction, and undo puts the old level back.
 - **Why:** The preview shows what a change to the goal or skills does before it happens, and needs nothing extra stored: the diff is recalculated each time. The replan rules are a pure function, so the "done steps survive" invariant is property-tested. Trade-off: changes take one more click to reach the path.
 - **Agent's role:** The agent proposed saving the path, the replan rules and both replan styles, recommending preview and apply; I approved it.
-- **Commits:**
-- **Looking back:**
 
 ### D11. The agent suggests goal skills; a person accepts them
 
@@ -148,8 +129,6 @@ git log --oneline -- .worklog/README.md
 - **Choice:** One button sends the goal text and the skill names to the LLM, which answers in JSON. Every name is checked against the graph, levels are parsed, and duplicates and extras are dropped; up to three new custom skills may be proposed, each under a valid parent. On a timeout, an HTTP error, unreadable output or no usable skill, a deterministic fallback matches skill names in the goal text. The result is saved as a suggestion that says whether it came from the AI or the fallback, and why; the user accepts it (or drops items, or dismisses it) before anything changes. The LLM sits behind a one-method trait, so the agent logic is tested without a network.
 - **Why:** The gap analysis and path stay deterministic and testable; the LLM only does what it is good at, reading intent. Validating against the graph means a wrong answer can't put unknown skills in a profile. Custom skills make "learn Rust" work although Rust isn't in the graph. Trade-off: one more click than adding straight away.
 - **Agent's role:** The agent proposed the design, the fallback and custom skills from the agent; I agreed to custom skills and chose a suggestion with an Accept button over adding straight away.
-- **Commits:**
-- **Looking back:**
 
 ### D12. reqwest, toml and wiremock
 
@@ -160,8 +139,6 @@ git log --oneline -- .worklog/README.md
 - **Choice:** reqwest (JSON and rustls only, no default features), toml, and wiremock as a dev-dependency.
 - **Why:** reqwest is the standard async client and handles timeouts and TLS for hosted providers; hyper alone would mean more code. wiremock gives real HTTP failures (delays, status codes, bad bodies) in a few lines per test.
 - **Agent's role:** The agent proposed the three crates; I approved them.
-- **Commits:**
-- **Looking back:**
 
 ### D13. Models listed from llm.toml; the choice kept in SQLite
 
@@ -172,8 +149,6 @@ git log --oneline -- .worklog/README.md
 - **Choice:** A settings page lists the providers and models in `llm.toml`; the chosen provider's name is stored in SQLite, and `active` in `llm.toml` is the default. The agent card is hidden when no usable provider is configured; a configured server that is down still shows it, and suggestions fall back.
 - **Why:** `llm.toml` stays the one place that says what may be used, and the app never writes it (it may hold a key). A provider name is not a secret, so SQLite may keep it across restarts.
 - **Agent's role:** The agent proposed listing the servers' models; I kept the list to `llm.toml` and the preference in SQLite. I chose to hide the card only when nothing is configured, as the agent recommended.
-- **Commits:**
-- **Looking back:**
 
 ### D14. OpenAI's chat types from async-openai; sending stays ours
 
@@ -184,8 +159,14 @@ git log --oneline -- .worklog/README.md
 - **Choice:** Only the types. Requests and replies are the spec's, so a reply missing required fields is rejected; `reasoning_effort: none` is a typed value.
 - **Why:** Its client loses the HTTP status when an error body isn't OpenAI-shaped (LM Studio's isn't), and it reads `OPENAI_API_KEY` from the environment, which would be sent to local servers. Our call keeps every failure's reason for the UI.
 - **Agent's role:** I asked for the package to enforce compatibility; the agent found the status and key issues in its client and proposed using only the types.
-- **Commits:**
-- **Looking back:**
+
+### D15. Preset goals as suggestions, and in the fallback
+
+- **When:** day 5 · **Area:** agent, data
+- **Choice:** Committed `data/presets.json` (goal and skills, built-in skills only, checked at startup). Picking a preset makes a suggestion (source `preset`) to accept or trim; the edit form offers preset goals as you type; when the AI fails and the goal matches a preset, the fallback uses its skills, not only names found in the goal.
+- **Why:** Without a model the app still gets a full goal in one click, through the same accept flow. Built-in skills can't be renamed or removed, so presets never go stale.
+- **Options considered:** apply a preset at once; via the suggestion; only fill the goal text. Show presets always, or only with the AI off.
+- **Agent's role:** The agent proposed the file and applying presets at once; I chose the suggestion flow, and agreed to always show presets and to use them in the fallback.
 
 ## Anything else
 

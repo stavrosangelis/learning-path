@@ -28,7 +28,8 @@
           <option value="stack" {% if form.goal_kind == "stack" %}selected{% endif %}>A new stack</option>
         </select>
         <label class="label mt-2" for="goal">In your own words</label>
-        <input class="input w-full" id="goal" name="goal" value="{{ form.goal }}" maxlength="500" placeholder="e.g. backend developer in Rust">
+        <input class="input w-full" id="goal" name="goal" value="{{ form.goal }}" maxlength="500" placeholder="e.g. backend developer in Rust" list="preset-goals">
+        <datalist id="preset-goals">{% for goal in preset_goals %}<option value="{{ goal }}"></option>{% endfor %}</datalist>
       </fieldset>
 
       <div class="card-actions mt-6 justify-end">

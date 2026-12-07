@@ -2,7 +2,7 @@ use std::env;
 use std::path::Path;
 
 use anyhow::Context;
-use learning_path::domain::SkillGraph;
+use learning_path::domain::{Presets, SkillGraph};
 use learning_path::llm::{Provider, Providers};
 use learning_path::store::Store;
 use learning_path::web;
@@ -21,6 +21,7 @@ async fn main() -> anyhow::Result<()> {
     let store = Store::connect(&database_url).await?;
     let taxonomy = SkillGraph::from_json(include_str!("../data/skills.json"))?;
     store.seed_skills(&taxonomy).await?;
+    let presets = Presets::from_json(include_str!("../data/presets.json"), &taxonomy)?;
 
     // Local only: there is no login (D6).
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
@@ -30,6 +31,6 @@ async fn main() -> anyhow::Result<()> {
         Provider::Ready(llm) => eprintln!("AI: {}", llm.model()),
         Provider::Unavailable(reason) => eprintln!("AI off, using the fallback: {reason}"),
     }
-    axum::serve(listener, web::router(store, providers)).await?;
+    axum::serve(listener, web::router(store, providers, presets)).await?;
     Ok(())
 }

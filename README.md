@@ -51,4 +51,5 @@ The script uses Tailwind's standalone CLI, so Node isn't needed. On first use it
 
 - `docs/CHALLENGE.md`: the challenge brief.
 - `data/skills.json`: the skill graph.
+- `data/presets.json`: preset goals and their skills (built-in skills only; checked at startup).
 - `.worklog/README.md`: the decision log.

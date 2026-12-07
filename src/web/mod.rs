@@ -19,6 +19,7 @@ pub use error::AppError;
 
 use std::sync::Arc;
 
+use crate::domain::Presets;
 use crate::llm::{Provider, Providers};
 use crate::store::Store;
 
@@ -27,6 +28,7 @@ use crate::store::Store;
 struct AppState {
     store: Store,
     providers: Arc<Providers>,
+    presets: Arc<Presets>,
 }
 
 impl AppState {
@@ -49,7 +51,13 @@ impl FromRef<AppState> for Arc<Providers> {
     }
 }
 
-pub fn router(store: Store, providers: Providers) -> Router {
+impl FromRef<AppState> for Arc<Presets> {
+    fn from_ref(state: &AppState) -> Self {
+        state.presets.clone()
+    }
+}
+
+pub fn router(store: Store, providers: Providers, presets: Presets) -> Router {
     Router::new()
         .merge(profiles::routes())
         .merge(skills::routes())
@@ -62,6 +70,7 @@ pub fn router(store: Store, providers: Providers) -> Router {
         .with_state(AppState {
             store,
             providers: Arc::new(providers),
+            presets: Arc::new(presets),
         })
 }
 
@@ -118,7 +127,15 @@ pub(crate) mod test_support {
 
     pub async fn app_with(providers: Providers) -> (Router, Store) {
         let store = crate::store::test_support::seeded().await;
-        (super::router(store.clone(), providers), store)
+        (super::router(store.clone(), providers, presets()), store)
+    }
+
+    /// The real presets, as the app loads them.
+    pub fn presets() -> crate::domain::Presets {
+        let taxonomy =
+            crate::domain::SkillGraph::from_json(include_str!("../../data/skills.json")).unwrap();
+        crate::domain::Presets::from_json(include_str!("../../data/presets.json"), &taxonomy)
+            .unwrap()
     }
 
     pub async fn send(app: &Router, request: Request<Body>) -> Reply {

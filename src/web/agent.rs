@@ -1,7 +1,8 @@
-use axum::Router;
 use axum::extract::{Path, State};
 use axum::response::Response;
 use axum::routing::post;
+use axum::{Form, Router};
+use serde::Deserialize;
 
 use super::profiles::to_profile;
 use super::skills::{SkillErrors, SkillName, rejected};
@@ -13,6 +14,7 @@ use crate::store::{Store, StoreError};
 pub(super) fn routes() -> Router<AppState> {
     Router::new()
         .route("/profiles/{id}/suggestion", post(suggest))
+        .route("/profiles/{id}/suggestion/preset", post(from_preset))
         .route("/profiles/{id}/suggestion/accept", post(accept))
         .route("/profiles/{id}/suggestion/delete", post(dismiss))
         .route(
@@ -27,6 +29,8 @@ pub(super) struct SuggestionView {
     pub model: Option<String>,
     /// Why the fallback answered instead.
     pub fallback: Option<String>,
+    /// The preset the user picked.
+    pub preset: Option<String>,
     pub skills: Vec<SuggestedView>,
     pub notes: Vec<String>,
 }
@@ -43,9 +47,10 @@ pub(super) struct SuggestedView {
 
 impl SuggestionView {
     pub(super) fn new(graph: &SkillGraph, suggestion: Suggestion, positions: &[i64]) -> Self {
-        let (model, fallback) = match suggestion.source {
-            Source::Ai { model } => (Some(model), None),
-            Source::Fallback { reason } => (None, Some(reason)),
+        let (model, fallback, preset) = match suggestion.source {
+            Source::Ai { model } => (Some(model), None, None),
+            Source::Fallback { reason } => (None, Some(reason), None),
+            Source::Preset { name } => (None, None, Some(name)),
         };
         let skills = suggestion
             .skills
@@ -78,6 +83,7 @@ impl SuggestionView {
         Self {
             model,
             fallback,
+            preset,
             skills,
             notes: suggestion.notes,
         }
@@ -104,7 +110,29 @@ async fn suggest(State(state): State<AppState>, Path(id): Path<i64>) -> Result<R
         experience_years: profile.details.experience_years(),
         goal_skills: &goal_skills,
     };
-    let suggestion = agent::suggest(&state.llm().await?, &graph, request).await;
+    let suggestion = agent::suggest(&state.llm().await?, &graph, &state.presets, request).await;
+    store.save_suggestion(id, &suggestion).await?;
+    Ok(to_profile(id))
+}
+
+#[derive(Deserialize)]
+struct PresetForm {
+    preset: String,
+}
+
+/// Saves a preset's skills as the suggestion; no goal is needed.
+async fn from_preset(
+    State(state): State<AppState>,
+    Path(id): Path<i64>,
+    Form(form): Form<PresetForm>,
+) -> Result<Response, AppError> {
+    let store = &state.store;
+    let id = ProfileId::new(id);
+    store.profile(id).await?;
+    let Some(preset) = state.presets.get(&form.preset) else {
+        return failed(&state, id, "Pick a preset from the list.").await;
+    };
+    let suggestion = agent::from_preset(preset, &store.goal_skills(id).await?);
     store.save_suggestion(id, &suggestion).await?;
     Ok(to_profile(id))
 }
@@ -206,16 +234,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_card_shows_only_with_a_configured_provider() {
+    async fn the_ai_button_shows_only_with_a_configured_provider() {
         let (app, store) = app().await;
         let id = profile(&store, Some("Docker")).await;
-        assert!(!page(&app, id).await.contains("Skills for your goal"));
+        let body = page(&app, id).await;
+        // Presets are offered either way.
+        assert!(body.contains("Skills for your goal"));
+        assert!(body.contains("Suggest skills (presets)"));
+        assert!(!body.contains("Suggest skills (AI)"));
 
         let (app, store, _server) = with_ai(answer(&json!({}))).await;
         let id = profile(&store, Some("Docker")).await;
         let body = page(&app, id).await;
         assert!(body.contains("Skills for your goal"));
-        assert!(body.contains("Suggest skills from my goal"));
+        assert!(body.contains("Suggest skills (AI)"));
     }
 
     #[tokio::test]
@@ -268,9 +300,12 @@ mod tests {
         let id = profile(&store, Some("Ship it with Docker")).await;
         post_to(&app, id, "suggestion").await;
         let body = page(&app, id).await;
-        assert!(body.contains(
-            "Matched from the words of your goal, because the AI provider returned an error (HTTP 500)."
-        ));
+        assert!(
+            body.contains(
+                "The AI wasn't used, because the AI provider returned an error (HTTP 500)."
+            )
+        );
+        assert!(body.contains("Skills whose names your goal mentions."));
         assert!(body.contains(">Docker"));
     }
 
@@ -314,6 +349,56 @@ mod tests {
         let body = page(&app, id).await;
         assert!(!body.contains("<b>bold") && !body.contains("<i>x"));
         assert!(body.contains("&#60;b&#62;bold") && body.contains("&#60;i&#62;x"));
+    }
+
+    #[tokio::test]
+    async fn a_picked_preset_is_suggested_without_a_goal() {
+        let (app, store) = app().await;
+        let id = profile(&store, None).await;
+        let reply = send(
+            &app,
+            post(
+                &format!("/profiles/{id}/suggestion/preset"),
+                "preset=DevOps+engineer",
+            ),
+        )
+        .await;
+        assert_back_to_profile(&reply, id);
+        let body = page(&app, id).await;
+        assert!(body.contains("The skills of “DevOps engineer”."));
+        assert!(body.contains(">Kubernetes"));
+
+        for (profile, form, status) in [
+            (id, "preset=Astronaut", StatusCode::UNPROCESSABLE_ENTITY),
+            (id, "preset=", StatusCode::UNPROCESSABLE_ENTITY),
+            (
+                ProfileId::new(99),
+                "preset=DevOps+engineer",
+                StatusCode::NOT_FOUND,
+            ),
+        ] {
+            let reply = send(
+                &app,
+                post(&format!("/profiles/{profile}/suggestion/preset"), form),
+            )
+            .await;
+            assert_eq!(reply.status, status, "{form}");
+        }
+        let reply = send(
+            &app,
+            post(
+                &format!("/profiles/{id}/suggestion/preset"),
+                "preset=Astronaut",
+            ),
+        )
+        .await;
+        assert!(reply.body.contains("Pick a preset from the list."));
+        // The rejected pick left the earlier suggestion alone.
+        assert!(
+            page(&app, id)
+                .await
+                .contains("The skills of “DevOps engineer”.")
+        );
     }
 
     #[tokio::test]

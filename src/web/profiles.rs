@@ -4,12 +4,13 @@ use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Form, Router};
 use serde::Deserialize;
+use std::sync::Arc;
 
 use super::agent::SuggestionView;
 use super::path::{ChangeView, PathView};
 use super::skills::{SkillErrors, SkillsView};
 use super::{AppError, AppState, render, unprocessable};
-use crate::domain::{Goal, Profile, ProfileDetails, ProfileId, UnknownVariant, analyse};
+use crate::domain::{Goal, Presets, Profile, ProfileDetails, ProfileId, UnknownVariant, analyse};
 use crate::llm::Provider;
 use crate::store::Store;
 
@@ -36,8 +37,10 @@ struct ProfilePage {
     profile: Profile,
     skills: SkillsView,
     path: PathView,
-    /// A provider is configured; without one the agent card is hidden.
+    /// A provider is configured; without one only presets are offered.
     ai_on: bool,
+    /// Preset names, to pick from.
+    presets: Vec<String>,
     suggestion: Option<SuggestionView>,
 }
 
@@ -49,6 +52,20 @@ struct FormPage {
     id: Option<ProfileId>,
     form: ProfileForm,
     error: Option<String>,
+    /// Preset goal texts, offered as the goal is typed; picking one lets the
+    /// agent's fallback use the preset.
+    preset_goals: Vec<String>,
+}
+
+impl FormPage {
+    fn new(id: Option<ProfileId>, form: ProfileForm, presets: &Presets) -> Self {
+        Self {
+            id,
+            form,
+            error: None,
+            preset_goals: presets.iter().map(|p| p.goal.text().to_owned()).collect(),
+        }
+    }
 }
 
 /// The profile form as submitted: raw text, validated by [`ProfileForm::details`].
@@ -113,6 +130,7 @@ pub(super) async fn profile_page(
     render(&ProfilePage {
         profile,
         ai_on: matches!(state.llm().await?, Provider::Ready(_)),
+        presets: state.presets.iter().map(|p| p.name.clone()).collect(),
         suggestion,
         path: PathView::new(&graph, gaps, store.path(id).await?, &removed),
         skills: SkillsView::new(&graph, &levels, &goal, errors),
@@ -129,12 +147,8 @@ async fn list(State(store): State<Store>) -> Result<Html<String>, AppError> {
     })
 }
 
-async fn new_form() -> Result<Html<String>, AppError> {
-    render(&FormPage {
-        id: None,
-        form: ProfileForm::default(),
-        error: None,
-    })
+async fn new_form(State(presets): State<Arc<Presets>>) -> Result<Html<String>, AppError> {
+    render(&FormPage::new(None, ProfileForm::default(), &presets))
 }
 
 async fn show(
@@ -146,28 +160,31 @@ async fn show(
 
 async fn edit_form(
     State(store): State<Store>,
+    State(presets): State<Arc<Presets>>,
     Path(id): Path<i64>,
 ) -> Result<Html<String>, AppError> {
     let profile = store.profile(ProfileId::new(id)).await?;
-    render(&FormPage {
-        id: Some(profile.id),
-        form: profile.details.into(),
-        error: None,
-    })
+    render(&FormPage::new(
+        Some(profile.id),
+        profile.details.into(),
+        &presets,
+    ))
 }
 
 async fn create(
     State(store): State<Store>,
+    State(presets): State<Arc<Presets>>,
     Form(form): Form<ProfileForm>,
 ) -> Result<Response, AppError> {
     match form.details() {
         Ok(details) => Ok(to_profile(store.create_profile(&details).await?)),
-        Err(error) => invalid(None, form, error),
+        Err(error) => invalid(None, form, error, &presets),
     }
 }
 
 async fn update(
     State(store): State<Store>,
+    State(presets): State<Arc<Presets>>,
     Path(id): Path<i64>,
     Form(form): Form<ProfileForm>,
 ) -> Result<Response, AppError> {
@@ -177,7 +194,7 @@ async fn update(
             store.update_profile(id, &details).await?;
             Ok(to_profile(id))
         }
-        Err(error) => invalid(Some(id), form, error),
+        Err(error) => invalid(Some(id), form, error, &presets),
     }
 }
 
@@ -187,11 +204,15 @@ async fn delete(State(store): State<Store>, Path(id): Path<i64>) -> Result<Redir
 }
 
 /// Shows the form again with what the user typed and why it was rejected.
-fn invalid(id: Option<ProfileId>, form: ProfileForm, error: String) -> Result<Response, AppError> {
+fn invalid(
+    id: Option<ProfileId>,
+    form: ProfileForm,
+    error: String,
+    presets: &Presets,
+) -> Result<Response, AppError> {
     Ok(unprocessable(render(&FormPage {
-        id,
-        form,
         error: Some(error),
+        ..FormPage::new(id, form, presets)
     })?))
 }
 
@@ -265,6 +286,21 @@ mod tests {
         let goal = profile.details.goal().unwrap();
         assert_eq!(goal.kind(), GoalKind::Role);
         assert_eq!(goal.text(), "Backend developer");
+    }
+
+    #[tokio::test]
+    async fn the_goal_field_offers_the_preset_goals() {
+        let (app, store) = app().await;
+        let id = saved(&store, "Ana", None).await;
+        for uri in ["/profiles/new".to_owned(), format!("/profiles/{id}/edit")] {
+            let body = send(&app, get(&uri)).await.body;
+            assert!(
+                body.contains(
+                    r#"<option value="DevOps engineer running containers in the cloud">"#
+                ),
+                "{uri}"
+            );
+        }
     }
 
     #[tokio::test]

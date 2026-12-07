@@ -59,25 +59,31 @@
   </div>
 </section>
 
-{% if ai_on %}
 <section class="card bg-base-100 shadow-sm">
   <div class="card-body">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 class="card-title">Skills for your goal</h2>
-      {% if profile.details.goal().is_some() %}
-      <form method="post" action="/profiles/{{ profile.id }}/suggestion">
-        <button class="btn btn-secondary btn-sm" type="submit">
-          <span class="loading loading-spinner loading-xs hidden in-[.htmx-request]:inline-block"></span>
-          ✨ {% if suggestion.is_some() %}Suggest again{% else %}Suggest skills from my goal{% endif %}
-        </button>
-      </form>
-      {% endif %}
-    </div>
-    {% if profile.details.goal().is_none() %}
+    <h2 class="card-title">Skills for your goal</h2>
+    {% if !ai_on %}
+    {% else if profile.details.goal().is_none() %}
     <p class="text-sm opacity-70">Add a goal (<a class="link" href="/profiles/{{ profile.id }}/edit">edit the profile</a>) and the agent suggests the skills it needs.</p>
     {% else if suggestion.is_none() %}
     <p class="text-sm opacity-70">The agent reads your goal and suggests skills for it. Nothing changes until you accept.</p>
     {% endif %}
+    {# One form, so the two buttons sit together; the AI one posts elsewhere and needs no preset. #}
+    <form method="post" action="/profiles/{{ profile.id }}/suggestion/preset" class="flex flex-wrap gap-2">
+      <select class="select select-sm min-w-48 flex-1" name="preset" aria-label="Preset goal" required>
+        <option value="" disabled selected>Pick a preset goal…</option>
+        {% for preset in presets %}<option>{{ preset }}</option>{% endfor %}
+      </select>
+      <div class="join">
+        <button class="btn btn-sm join-item tooltip" type="submit" data-tip="Suggests the skills of the preset goal you picked.">Suggest skills (presets)</button>
+        {% if ai_on && profile.details.goal().is_some() %}
+        <button class="btn btn-secondary btn-sm join-item tooltip" type="submit" formaction="/profiles/{{ profile.id }}/suggestion" formnovalidate data-tip="The AI reads your goal and suggests the skills it needs.">
+          <span class="loading loading-spinner loading-xs hidden in-[.htmx-request]:inline-block"></span>
+          ✨ Suggest skills (AI)
+        </button>
+        {% endif %}
+      </div>
+    </form>
     {% if let Some(error) = skills.errors.suggestion %}<div role="alert" class="alert alert-error alert-soft text-sm">{{ error }}</div>{% endif %}
 
     {% if let Some(suggestion) = suggestion %}
@@ -86,10 +92,13 @@
       <p class="text-sm"><span class="badge badge-secondary badge-sm">AI</span> Suggested by {{ model }}, checked against the skill list.</p>
       {% endif %}
       {% if let Some(reason) = suggestion.fallback %}
-      <p class="text-sm"><span class="badge badge-warning badge-sm">Fallback</span> Matched from the words of your goal, because {{ reason }}.</p>
+      <p class="text-sm"><span class="badge badge-warning badge-sm">Fallback</span> The AI wasn't used, because {{ reason }}.</p>
+      {% endif %}
+      {% if let Some(preset) = suggestion.preset %}
+      <p class="text-sm"><span class="badge badge-info badge-sm">Preset</span> The skills of “{{ preset }}”.</p>
       {% endif %}
       {% if suggestion.skills.is_empty() %}
-      <p class="text-sm opacity-70">{% if suggestion.model.is_some() %}Nothing new: the goal already lists the skills the AI suggested.{% else %}No skills to suggest. Add them by hand below, or change the goal and try again.{% endif %}</p>
+      <p class="text-sm opacity-70">{% if suggestion.model.is_some() %}Nothing new: the goal already lists the skills the AI suggested.{% else if suggestion.preset.is_some() %}Nothing new: the goal already lists the preset's skills.{% else %}No skills to suggest. Add them by hand below, or change the goal and try again.{% endif %}</p>
       {% endif %}
       <ul>
         {% for skill in suggestion.skills %}
@@ -120,7 +129,6 @@
     {% endif %}
   </div>
 </section>
-{% endif %}
 
 <datalist id="skill-choices">
   {% for choice in skills.choices %}
