@@ -56,6 +56,8 @@ templates/            ✅ HTML pages (askama, Jinja-like syntax) styled with Tai
 static/               ✅ served as-is: app.css (generated, committed) and htmx.min.js (htmx 2.0.11, saved locally so the app works offline)
 styles/               ✅ app.css, the Tailwind source of static/app.css; daisyui.mjs (daisyUI 5.8.3 plugin)
 scripts/css.sh        ✅ builds static/app.css with the Tailwind standalone CLI (no Node); --watch, --check
+scripts/scrub-logs.py ✅ copies agent session logs without personal details, then checks the copies
+.worklog/sessions/    ✅ the agent's session logs, scrubbed
 data/skills.json      ✅ the skill taxonomy (id, name, parent_id; max depth 2); seeds the skills table at startup
 data/presets.json     ✅ preset goals: kind, goal text, built-in skills with levels
 llm.example.toml      ✅ LLM settings template; copy to llm.toml (gitignored)

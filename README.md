@@ -79,6 +79,8 @@ CI (`.github/workflows/ci.yml`) runs the same checks on every push.
 
 With Claude Code. `CLAUDE.md` holds the rules the agent works by; `.claude/` holds its hooks: rustfmt after every Rust edit, and a gate that blocks a commit unless fmt, clippy, the tests and the CSS check pass. `docs/PLAN.md` is the order of work, `docs/CODEBASE.md` a map of the code, and `.worklog/README.md` the decision log.
 
+The agent's session logs are in `.worklog/sessions/`, including the planning session held in the starter kit's folder. `scripts/scrub-logs.py` copies them with the home folder, user name, emails, account IDs and any names given with `--redact` removed, and checks the copies afterwards.
+
 ## Challenge material
 
 - `docs/CHALLENGE.md`: the challenge brief.
