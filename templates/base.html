@@ -3,7 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Learning path{% endblock %}</title>
+  {# Pages name themselves first, ending with " · "; the app name always shows. #}
+  <title>{% block title %}{% endblock %}Learning path</title>
   <link rel="stylesheet" href="/static/app.css">
   <!-- Rejected forms come back as 422 and must still be shown; stay in place after a save. -->
   <meta name="htmx-config" content='{"scrollIntoViewOnBoost":false,"responseHandling":[{"code":"204","swap":false},{"code":"[23]..","swap":true},{"code":"422","swap":true},{"code":"[45]..","swap":false,"error":true}]}'>

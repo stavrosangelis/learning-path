@@ -6,7 +6,7 @@
   <option value="stack" {% if selected == "stack" %}selected{% endif %}>A new stack</option>
 {% endmacro %}
 
-{% block title %}{% if id.is_some() %}Edit profile{% else %}New profile{% endif %}{% endblock %}
+{% block title %}{% if id.is_some() %}Edit profile{% else %}New profile{% endif %} · {% endblock %}
 
 {% block content %}
 <div class="card mx-auto max-w-xl bg-base-100 shadow-sm">

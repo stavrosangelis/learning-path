@@ -361,6 +361,26 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn every_page_title_names_the_app() {
+        let (app, store) = app().await;
+        let id = saved(&store, "Ana", None).await;
+        for (path, title) in [
+            ("/profiles".to_owned(), "Learning path"),
+            (format!("/profiles/{id}"), "Ana · Learning path"),
+            (
+                format!("/profiles/{id}/edit"),
+                "Edit profile · Learning path",
+            ),
+            ("/profiles/new".to_owned(), "New profile · Learning path"),
+            ("/settings".to_owned(), "Settings · Learning path"),
+            ("/skills".to_owned(), "Custom skills · Learning path"),
+        ] {
+            let body = send(&app, get(&path)).await.body;
+            assert!(body.contains(&format!("<title>{title}</title>")), "{path}");
+        }
+    }
+
+    #[tokio::test]
     async fn list_starts_empty() {
         let (app, _) = app().await;
         let reply = send(&app, get("/profiles")).await;
