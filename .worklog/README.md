@@ -20,7 +20,6 @@ git log --oneline -- .worklog/README.md
 ## Decisions
 
 ### D1. Rust with a server-rendered web UI
-
 - **When:** day 1 · **Area:** architecture
 - **Context:** The stack had to come from my "far" tier (Rust or Elixir). The demo has to show five capabilities on screen in three minutes.
 - **Options considered:** Elixir + Phoenix LiveView; Rust + JSON API + SPA; Rust + axum + askama templates + htmx; Rust CLI.
@@ -29,7 +28,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** The agent read the starter kit, proposed both stacks and recommended Rust with this UI approach. I confirmed Rust (my preference) and insisted on a web UI over a CLI.
 
 ### D2. LLM settings in a local, gitignored config file; local models by default
-
 - **When:** day 1 · **Area:** agent setup, security
 - **Context:** The agent feature needs a provider, model and sometimes a key, but no secret may live in the repo, logs or stored data. My chat subscription does not include API access.
 - **Options considered:** `.env` file; settings and key in SQLite via a setup wizard; OS keychain for the key; a gitignored `llm.toml` with a committed `llm.example.toml`.
@@ -38,7 +36,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** I first proposed a setup wizard storing access info in SQLite; the agent pointed out that breaks the rule and suggested a keychain. I overruled the keychain on portability grounds and chose the config file. I also asked for model guidance in the example file.
 
 ### D3. Quality gates from the first commit
-
 - **When:** day 1 · **Area:** tooling, agent setup
 - **Context:** Code is judged on how idiomatic it is, and I haven't written Rust in years, so I need fast, automatic feedback on the agent's output too.
 - **Options considered:** rely on review; CI only; strict lints + pinned toolchain + agent hooks + CI.
@@ -47,7 +44,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** The agent proposed and wrote the hooks, lint set and CI; I reviewed them.
 
 ### D4. Custom skills get IDs from 100000 up, with unique names
-
 - **When:** day 1 · **Area:** data model
 - **Context:** Users and the agent can add skills that aren't in the graph (e.g. Rust). Those skills need IDs that never clash with the graph's, and the agent must not create a duplicate of a skill that already exists under the same name.
 - **Options considered:** a separate ID type for custom skills; string slugs; one numeric ID space with a reserved range for custom skills.
@@ -57,7 +53,6 @@ git log --oneline -- .worklog/README.md
 - **Looking back:** Partly superseded by D7: the database, not the in-memory graph, now assigns custom IDs.
 
 ### D5. sqlx for SQLite, with migrations and run-time checked queries
-
 - **When:** day 1 · **Area:** storage
 - **Context:** Profiles, levels, goal skills and custom skills need to persist. The web server is async (axum on tokio).
 - **Options considered:** sqlx; rusqlite; diesel.
@@ -66,7 +61,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** The agent compared the three libraries and recommended sqlx with run-time queries; I agreed.
 
 ### D6. Several profiles, no login (for now)
-
 - **When:** day 1 · **Area:** scope
 - **Context:** The brief asks to store the skills of users (plural). Authentication is a big feature that earns no points by itself.
 - **Options considered:** one single profile; several profiles chosen from a list, no login; accounts with login.
@@ -75,7 +69,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** The agent proposed several profiles without login; I agreed and asked to keep login on the list to revisit.
 
 ### D7. All skills live in the database; `skills.json` seeds it
-
 - **When:** day 1 · **Area:** data model, storage
 - **Context:** The taxonomy came from a file and custom skills from the database, so the in-memory graph was a second copy that could drift from the database if a save failed.
 - **Options considered:** keep the graph as a cache, write to the database first and update the cache only after a commit, under a lock; put every skill in one database table and build the graph from it when needed.
@@ -84,7 +77,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** The agent first had the graph assign IDs in memory, then proposed a cache updated after each commit. I questioned why two copies were needed and proposed seeding the database from the JSON, which needs less code; the agent agreed, pointed out the foreign-key benefit, and recommended seeding in Rust over a generated SQL migration.
 
 ### D8. htmx through `hx-boost`, not page fragments
-
 - **When:** day 2 · **Area:** UI
 - **Context:** Editing skills on the profile page should not reload the page, and later changes must update the gap and path on the same page.
 - **Options considered:** one endpoint per section returning an HTML fragment, with `hx-target` and `hx-swap` on each form; `hx-boost` on the page, which sends ordinary forms in the background and swaps in the new page.
@@ -93,7 +85,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** htmx was settled in D1. I asked for an autocomplete skill picker; the agent built boosting and the native `<datalist>` without asking first and flagged both for review.
 
 ### D9. Tailwind CSS and daisyUI, built without Node
-
 - **When:** day 2 · **Area:** UI, tooling
 - **Context:** The hand-written stylesheet looked plain. I like MUI, but it needs React, which D1 ruled out.
 - **Options considered:** Beer CSS (Material Design 3, no build); Pico CSS (styles plain HTML); Web Awesome components; Tailwind alone with our own component classes; Tailwind with daisyUI; a Rust port of Tailwind.
@@ -102,7 +93,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** The agent advised against MUI (a React frontend would contradict D1) and proposed the no-build libraries, recommending Beer CSS. I turned those down and leaned towards Tailwind; the agent proposed the standalone CLI and committing the output, and recommended its own component classes over daisyUI. I chose daisyUI and asked for the stale-CSS check in the hook.
 
 ### D10. A saved path, replanned by preview and apply
-
 - **When:** day 3 · **Area:** data model, UI
 - **Context:** The progress check must say when a step is done, what comes next and what happens when the path changes. A path recalculated on every page load can't do that: a finished skill just drops out of the gap.
 - **Options considered:** keep the path computed and only mark skills done; save the path and replan automatically after every change, keeping the last diff; save the path, show the changes a replan would make as a preview, and apply them on request.
@@ -111,7 +101,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** The agent proposed saving the path, the replan rules and both replan styles, recommending preview and apply; I approved it.
 
 ### D11. The agent suggests goal skills; a person accepts them
-
 - **When:** day 3 · **Area:** agent feature
 - **Context:** The agent must change the experience and keep working when the LLM is slow, wrong or missing. The goal is free text; the gap analysis needs skills from the graph.
 - **Options considered:** the LLM writes the path itself; the LLM turns the goal into goal skills, added straight away; the same, shown as a suggestion to accept. For skills outside the graph: ignore them, or let the agent propose custom skills.
@@ -120,7 +109,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** The agent proposed the design, the fallback and custom skills from the agent; I agreed to custom skills and chose a suggestion with an Accept button over adding straight away.
 
 ### D12. reqwest, toml and wiremock
-
 - **When:** day 3 · **Area:** dependencies
 - **Context:** The agent calls an HTTP API, reads `llm.toml`, and must be tested against timeouts, server errors and bad answers.
 - **Options considered:** hyper directly or reqwest for HTTP; toml for the config; a hand-written fake server or wiremock for tests.
@@ -129,7 +117,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** The agent proposed the three crates; I approved them.
 
 ### D13. Models listed from llm.toml; the choice kept in SQLite
-
 - **When:** day 3 · **Area:** agent setup, storage
 - **Context:** With Ollama and LM Studio both running, the user wants to switch model in the UI, and to see no agent card when no model is set up.
 - **Options considered:** list the models each server reports; list only what `llm.toml` names. Keep the choice in memory, in SQLite, or by rewriting `llm.toml`.
@@ -138,7 +125,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** The agent proposed listing the servers' models; I kept the list to `llm.toml` and the preference in SQLite. I chose to hide the card only when nothing is configured, as the agent recommended.
 
 ### D14. OpenAI's chat types from async-openai; sending stays ours
-
 - **When:** day 3 · **Area:** agent, dependencies
 - **Context:** Hand-written request and reply types could drift from the API; a thinking setting the servers ignored made Ollama take ~110 s.
 - **Options considered:** keep our own types; the async-openai client; only its chat types (`chat-completion-types`), sent with our reqwest call.
@@ -147,7 +133,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** I asked for the package to enforce compatibility; the agent found the status and key issues in its client and proposed using only the types.
 
 ### D15. Preset goals as suggestions, and in the fallback
-
 - **When:** day 5 · **Area:** agent, data
 - **Choice:** Committed `data/presets.json` (goal and skills, built-in skills only, checked at startup). Picking a preset makes a suggestion (source `preset`) to accept or trim; the edit form offers preset goals as you type; when the AI fails and the goal matches a preset, the fallback uses its skills, not only names found in the goal.
 - **Why:** Without a model the app still gets a full goal in one click, through the same accept flow. Built-in skills can't be renamed or removed, so presets never go stale.
@@ -155,7 +140,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** The agent proposed the file and applying presets at once; I chose the suggestion flow, and agreed to always show presets and to use them in the fallback.
 
 ### D16. Several goals per profile, one shown at a time
-
 - **When:** day 6 · **Area:** data, UI
 - **Choice:** Goals get their own table; skills needed, left-out skills, the path and the suggestion belong to a goal, levels to the profile. The edit page adds, rewords and deletes goals; the profile page shows the selected goal, stored on the profile so every route keeps its URL. A skill two goals need is marked shared, aimed at the highest level any of them needs, and marked done in every goal at once. The migration rebuilds the profile tables empty (dev data only); skills stay.
 - **Why:** Skills from several goals were mixed in one list and one path. Keeping the selection on the profile kept the change small; two tabs on one profile share it.
@@ -163,7 +147,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** I asked for goal buckets with one goal shown at a time, a path per goal and a shared marker, and agreed to the agent's highest-level rule for shared skills. The agent chose the stored selection, and the empty rebuild where I left it open.
 
 ### D17. One suggest button; presets only through the goal text
-
 - **When:** day 6 · **Area:** agent, UI
 - **Choice:** The preset picker and its suggestion source go; one suggest button sits with its suggestion under the goal picker. It reads "✨ Suggest skills (AI)" with a model, else "Suggest skills", which runs the fallback: the goal's matching preset, then skill names in the goal. A new migration deletes stored preset suggestions; the old CHECK still allows the value.
 - **Why:** With several goals, a suggestion belongs to the selected goal, so it should come from that goal's text, not from a separate pick. One button means one action. Preset goal texts are still offered on the edit form, so a preset is one pick away.
@@ -171,7 +154,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** I proposed dropping the picker and one button under the goal picker; the agent agreed, and chose deleting the rows over a table rebuild.
 
 ### D18. Hiding the replan preview and the left-out skills is remembered
-
 - **When:** day 6 · **Area:** data, UI
 - **Choice:** Each has a ✕. The goal stores the fingerprint of the changes hidden; the preview shows again once the changes differ. The left-out skills stay hidden until another skill is left out. The first "create the path" preview can't be hidden. A skill the goal asks for again, by hand or through an accepted suggestion, is no longer left out.
 - **Why:** Every action reloads the page, so a hide kept only in the browser would undo itself on the next click. With the list hidden, accepted skills that were still left out gave no path and no sign why.
@@ -179,7 +161,6 @@ git log --oneline -- .worklog/README.md
 - **Agent's role:** I asked for the ✕ buttons; the agent asked how hiding should last, and I chose to remember it, as it recommended. The agent chose the fingerprint and not offering the ✕ before a path exists. I reported the missing path; the agent traced it to left-out goal skills.
 
 ### D19. Demo data from a seed command
-
 - **When:** day 6 · **Area:** data, tooling
 - **Choice:** `cargo run -- seed-demo` adds two made-up profiles through the app's own store and planning code, then exits. It refuses a database that has profiles; if a step fails, the profiles it added are deleted. The demo covers a partly done path, a goal matching a preset for the fallback, and a path waiting to be created.
 - **Why:** The demo video shows all five capabilities without setting them up by hand, and seeding never mixes with real data.
