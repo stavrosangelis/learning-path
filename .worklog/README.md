@@ -14,8 +14,8 @@ git log --oneline -- .worklog/README.md
 | Stack you built in | Rust (axum, askama, htmx, SQLite) |
 | Interface (API, CLI, UI, other) | Web UI |
 | Coding agent(s) and model(s) | Claude Code, Claude Opus 5.5 |
-| LLM used in the agent feature | Local by default (Ollama / LM Studio, qwen3 14B); Anthropic API optional |
-| Extensions built, if any | |
+| LLM used in the agent feature | Local (Ollama / LM Studio, qwen3 14B) through an OpenAI-compatible API; an Anthropic entry is accepted in `llm.toml` but not called yet |
+| Extensions built, if any | Custom skills page, several goals per profile, preset goals, model picker, hiding the replan preview and left-out skills, demo data |
 
 ## Decisions
 

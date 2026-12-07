@@ -4,6 +4,18 @@ Build a learning path into an unfamiliar stack: record your skill profile and go
 
 **Stack:** Rust (axum, askama, htmx, SQLite), styled with Tailwind CSS and daisyUI.
 
+## What it does
+
+| Capability | Where |
+|---|---|
+| Skill profile | **Profiles**: name, years of experience, current skill levels, and one or more goals (a role, a project or a stack, in your own words). |
+| Gap analysis | The profile page compares the selected goal's skills with your levels against the skill graph; missing parents are pulled in. Add or change goal skills, or leave a skill out of the path and restore it. |
+| Learning path | The missing skills in learning order (parents first, each family together), each with have → need and why it's there. |
+| Progress check | Mark a step done (your level rises) or undo it; the page shows what's next. When skills or the goal change, it previews the replan (added, dropped, changed steps) and applies it on one click; done steps survive. |
+| Agent feature | **Suggest skills** turns the goal's text into skills to learn, from an LLM if one is set up. Its answer is checked against the skill graph; on a timeout, error or unusable answer, a fallback answers instead, and the page says which one did and why. Nothing changes until you accept. |
+
+Beyond the five: custom skills (added on the profile page; renamed, moved or removed on **Skills**), several goals per profile with shared skills learned once, preset goals, a model picker in **Settings**, hiding the replan preview and the left-out skills, and demo data.
+
 ## Run it locally
 
 Requirements: [rustup](https://rustup.rs). The toolchain version is pinned in `rust-toolchain.toml` and installs on first build.
@@ -49,7 +61,23 @@ scripts/css.sh --watch  # while working, beside cargo run
 
 The script uses Tailwind's standalone CLI, so Node isn't needed. On first use it downloads the pinned version into `bin/` and checks it against the release's checksums (macOS and Linux).
 
-*More (tests) as the build progresses.*
+## Tests
+
+```
+cargo test                                # all tests, in-memory SQLite, no network
+cargo clippy --all-targets -- -D warnings
+cargo fmt --all --check
+```
+
+- **Domain** (`src/domain/`): unit tests next to the code, plus `proptest` for the path's invariants (parents before children, done steps survive a replan).
+- **LLM client and agent**: `wiremock` stands in for the model server (timeout, HTTP 429 and 5xx, a reply that isn't chat JSON, an empty answer, no server). The agent's tests cover answers it can't use (not JSON, unknown skills or levels); each case ends in the fallback, with its reason on the page.
+- **Storage and HTTP**: store functions and every route through `tower::ServiceExt::oneshot`, each test on its own in-memory SQLite.
+
+CI (`.github/workflows/ci.yml`) runs the same checks on every push.
+
+## How it was built
+
+With Claude Code. `CLAUDE.md` holds the rules the agent works by; `.claude/` holds its hooks: rustfmt after every Rust edit, and a gate that blocks a commit unless fmt, clippy, the tests and the CSS check pass. `docs/PLAN.md` is the order of work, `docs/CODEBASE.md` a map of the code, and `.worklog/README.md` the decision log.
 
 ## Challenge material
 
