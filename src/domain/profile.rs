@@ -4,6 +4,9 @@ use std::str::FromStr;
 use super::UnknownVariant;
 
 pub const MAX_EXPERIENCE_YEARS: u8 = 70;
+/// Same limits as the forms' `maxlength`, enforced here for any other client.
+pub const MAX_NAME_CHARS: usize = 100;
+pub const MAX_GOAL_CHARS: usize = 500;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ProfileId(i64);
@@ -84,8 +87,12 @@ impl FromStr for GoalKind {
 pub enum ProfileError {
     #[error("name is empty")]
     EmptyName,
+    #[error("name is longer than {MAX_NAME_CHARS} characters")]
+    NameTooLong,
     #[error("goal is empty")]
     EmptyGoal,
+    #[error("goal is longer than {MAX_GOAL_CHARS} characters")]
+    GoalTooLong,
     #[error("experience is more than {MAX_EXPERIENCE_YEARS} years")]
     TooMuchExperience,
 }
@@ -104,6 +111,9 @@ impl Goal {
         let text = text.trim();
         if text.is_empty() {
             return Err(ProfileError::EmptyGoal);
+        }
+        if text.chars().count() > MAX_GOAL_CHARS {
+            return Err(ProfileError::GoalTooLong);
         }
         Ok(Self {
             kind,
@@ -144,6 +154,9 @@ impl ProfileDetails {
         let name = name.trim();
         if name.is_empty() {
             return Err(ProfileError::EmptyName);
+        }
+        if name.chars().count() > MAX_NAME_CHARS {
+            return Err(ProfileError::NameTooLong);
         }
         if experience_years > MAX_EXPERIENCE_YEARS {
             return Err(ProfileError::TooMuchExperience);
@@ -206,6 +219,20 @@ mod tests {
     #[test]
     fn details_reject_empty_name() {
         assert_eq!(ProfileDetails::new("  ", 3), Err(ProfileError::EmptyName));
+    }
+
+    #[test]
+    fn names_and_goals_are_limited_in_characters_not_bytes() {
+        assert!(ProfileDetails::new(&"é".repeat(MAX_NAME_CHARS), 3).is_ok());
+        assert_eq!(
+            ProfileDetails::new(&"a".repeat(MAX_NAME_CHARS + 1), 3),
+            Err(ProfileError::NameTooLong)
+        );
+        assert!(Goal::new(GoalKind::Role, &"é".repeat(MAX_GOAL_CHARS)).is_ok());
+        assert_eq!(
+            Goal::new(GoalKind::Role, &"a".repeat(MAX_GOAL_CHARS + 1)),
+            Err(ProfileError::GoalTooLong)
+        );
     }
 
     #[test]

@@ -216,6 +216,11 @@ mod tests {
                 "goal_kind=role&goal=+",
                 "goal is empty",
             ),
+            (
+                "goals".to_owned(),
+                &format!("goal_kind=role&goal={}", "a".repeat(501)) as &str,
+                "goal is longer than 500 characters",
+            ),
         ] {
             let reply = post_form(&app, &format!("/profiles/{id}/{path}"), form).await;
             assert_eq!(reply.status, StatusCode::UNPROCESSABLE_ENTITY, "{form}");

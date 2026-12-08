@@ -4,6 +4,8 @@ use super::skill::{Skill, SkillId};
 
 /// A root skill has depth 0, so this allows root → child → grandchild.
 pub const MAX_DEPTH: usize = 2;
+/// Same limit as the forms' `maxlength`; also bounds names the AI makes up.
+pub const MAX_NAME_CHARS: usize = 100;
 
 #[derive(Debug, thiserror::Error)]
 pub enum GraphError {
@@ -15,6 +17,8 @@ pub enum GraphError {
     ReservedId(SkillId),
     #[error("skill name is empty")]
     EmptyName,
+    #[error("skill name is longer than {MAX_NAME_CHARS} characters")]
+    NameTooLong,
     #[error("a skill named {0:?} already exists")]
     DuplicateName(String),
     #[error("unknown parent skill {0}")]
@@ -159,6 +163,9 @@ impl SkillGraph {
         let key = name_key(name);
         if key.is_empty() {
             return Err(GraphError::EmptyName);
+        }
+        if name.trim().chars().count() > MAX_NAME_CHARS {
+            return Err(GraphError::NameTooLong);
         }
         if self.by_name.contains_key(&key) {
             return Err(GraphError::DuplicateName(name.trim().to_owned()));
@@ -350,8 +357,17 @@ mod tests {
     }
 
     #[test]
-    fn check_custom_rejects_taken_or_blank_names() {
+    fn check_custom_rejects_taken_blank_or_long_names() {
         let graph = small_graph();
+        assert!(
+            graph
+                .check_custom(&"é".repeat(MAX_NAME_CHARS), None)
+                .is_ok()
+        );
+        assert!(matches!(
+            graph.check_custom(&"a".repeat(MAX_NAME_CHARS + 1), None),
+            Err(GraphError::NameTooLong)
+        ));
         assert!(matches!(
             graph.check_custom(" javascript ", None),
             Err(GraphError::DuplicateName(_))
