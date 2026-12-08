@@ -183,3 +183,5 @@ git log --oneline -- .worklog/README.md
 
 ## Anything else
 
+- **Left out for time:** login (D6) and a client for Anthropic's API: `llm.toml` accepts the entry, and Settings shows it as not supported yet.
+- **Next, with more time:** the AI suggesting concrete tasks for each step of the path, with the same checks and fallback; structured logging with `tracing` instead of `eprintln!`.
